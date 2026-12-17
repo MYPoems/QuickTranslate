@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 
 // Each window may call only the backend commands its capability file grants. Three lists
 // have to agree for that to hold: the handlers registered in lib.rs, the commands put
@@ -13,7 +13,6 @@ const windows: Record<string, string> = {
   popup: "src/popup/popup.ts",
   settings: "src/settings/settings.ts",
   history: "src/history/history.ts",
-  vocabulary: "src/vocabulary/vocabulary.ts",
   ocr: "src/ocr/ocr.ts",
 };
 
@@ -87,8 +86,11 @@ test("commands that may create a window are asynchronous", async () => {
     .map(match => match[1]);
   assert.ok(creators.includes("show_settings") && creators.includes("toggle_ocr_overlay"), `found ${creators}`);
 
-  for (const file of ["translation", "vocabulary", "ocr", "settings", "speech", "update"]) {
-    const source = await readFile(`src-tauri/src/commands/${file}.rs`, "utf8");
+  const files = (await readdir("src-tauri/src/commands")).filter(name => name.endsWith(".rs") && name !== "mod.rs");
+  assert.ok(files.includes("settings.rs") && files.includes("ocr.rs"), `found ${files}`);
+  for (const name of files) {
+    const file = name.slice(0, -3);
+    const source = await readFile(`src-tauri/src/commands/${name}`, "utf8");
     for (const match of source.matchAll(/#\[tauri::command\]\s*pub (async )?fn (\w+)\([\s\S]*?\n\}/g)) {
       const calls = creators.filter(name => match[0].includes(`window::${name}(`));
       if (calls.length) assert.ok(match[1], `${file}.rs: ${match[2]} calls ${calls} and must be async`);

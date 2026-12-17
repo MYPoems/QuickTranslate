@@ -1,7 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { defaultSpeech } from "../speech/reader";
-import { organizeSettings, loadAppearance, appearanceFromForm, selectSettingsPanel, loadLearningRules, learningRulesFromForm, invalidLearningField } from "./layout";
+import { organizeSettings, loadAppearance, appearanceFromForm, selectSettingsPanel } from "./layout";
 import { attachShortcutRecorder } from "./shortcut";
 import { formatCapture } from "./diagnostics";
 import { mountOnboarding } from "./onboarding";
@@ -14,26 +13,20 @@ import type {
   SettingsView,
   UpdateInfo,
   UpdateSettings,
-  SpeechVoice,
   UpdateProgress,
-  SpeechPluginStatus,
   Language,
-  VocabularyRules,
 } from "../types";
 import "./settings.css";
 
 const root = document.querySelector<HTMLElement>("#app")!;
 let apiKeyConfigured = false;
 let cloudOcrApiKeyConfigured = false;
-let cloudSpeechApiKeyConfigured = false;
 let paddleOcrInstalled = false;
 let updateState: UpdateProgress = { phase: "idle", version: "", downloaded: 0, message: "", releaseNotes: "" };
 let formBusy = false;
-let savedRules: VocabularyRules | undefined;
 let keyStatusTimer = 0;
 // Each category's field values as last loaded or saved; a difference means unsaved changes.
 let cleanState = new Map<string, string>();
-let speechPluginState: SpeechPluginStatus = { installed: false, present: false, phase: "idle", downloaded: 0, downloadBytes: 171837079, version: "", message: "" };
 const cloudOcrApiKeyUrl = "https://bailian.console.aliyun.com/?tab=model#/api-key";
 const providerPresets: Record<string, { baseUrl: string; model: string }> = {
   "OpenAI Compatible": { baseUrl: "https://api.openai.com/v1", model: "gpt-4.1-mini" },
@@ -130,33 +123,6 @@ export function mountSettings(): void {
             <p>推荐阿里云百炼 qwen3.5-ocr。测试只发送一张内置的小图片，不会上传你的屏幕内容，可能产生少量费用。</p>
           </div>
         </section>
-        <section class="ocr-card speech-card">
-          <strong>朗读</strong>
-          <label>朗读方案<select name="speechProvider"><option value="cloud">云端流式朗读（默认，需 API Key）</option><option value="offline">离线朗读（Windows / Kokoro 插件）</option></select></label>
-          <div id="cloud-speech-options" class="ocr-options">
-            <p class="privacy-warning">只有你主动点击朗读时，才会把朗读文字上传至阿里云并产生语音合成费用。未配置 Key 或连接失败时明确提示，不自动切换服务。北京参考价 1 元 / 万字符，以控制台为准。</p>
-            <label>云端朗读地域 / WebSocket 地址<select name="cloudSpeechEndpoint"><option value="wss://dashscope.aliyuncs.com/api-ws/v1/realtime">北京（中国内地 Key）</option><option value="wss://dashscope-intl.aliyuncs.com/api-ws/v1/realtime">新加坡（国际 Key）</option></select></label>
-            <label>云端语音模型<input name="cloudSpeechModel" value="qwen3-tts-flash-realtime" required /></label>
-            <label>云端中文音色<input name="cloudChineseVoice" value="Cherry" required /></label>
-            <label>云端英文音色<input name="cloudEnglishVoice" value="Cherry" required /></label>
-            <p>默认 Cherry，同一音色支持中英文。可填写官方支持的音色 ID。</p>
-            <label>云端朗读 API Key<input name="cloudSpeechApiKey" type="password" autocomplete="off" placeholder="独立保存；留空不修改，不自动复用 OCR / 翻译 Key" /></label>
-            <p id="speech-key-status" class="key-status"></p>
-            <label class="checkbox-row"><input name="clearCloudSpeechApiKey" type="checkbox" />删除这个地域已保存的云端朗读 API Key</label>
-            <div class="cloud-help"><button id="test-cloud-speech" type="button" class="secondary">测试云端朗读连接</button><button id="open-speech-key-page" type="button" class="secondary">打开 API Key 申请页面</button></div>
-            <p>测试会合成一条短句并显示首音频耗时，可能产生少量费用；不会保存未保存的表单。</p>
-          </div>
-          <div id="offline-speech-options" class="ocr-options" hidden>
-          <p>系统音色和可选中英文插件均离线运行，不上传文字、不需要 API。插件无需管理员权限。</p>
-          <div class="plugin-row"><div><strong>Kokoro 中英文音色插件</strong><p id="speech-plugin-status" role="status">正在读取插件状态…</p><progress id="speech-plugin-progress" hidden></progress></div><button id="toggle-speech-plugin" type="button" class="secondary">一键安装中英文音色</button><button id="cancel-speech-plugin" type="button" class="secondary" hidden>取消下载</button></div>
-          <p>首次下载约 164 MiB，含精选中英文音色；完整性验证后启用。离线自动选择优先使用系统音色，不可用时使用插件。插件模型首次加载后复用，闲置 5 分钟释放。</p>
-          <label>插件 CPU 线程数<select name="speechThreads"><option value="2">2（较低 CPU 占用）</option><option value="4">4（默认）</option><option value="6">6（需实测性能）</option><option value="8">8（需实测性能）</option></select></label>
-          <label>中文音色<select name="chineseVoice"><option value="">自动选择中文音色</option></select></label>
-          <label>英文音色<select name="englishVoice"><option value="">自动选择英文音色</option></select></label>
-          <p id="voice-status" role="status">正在读取系统音色…</p>
-          </div>
-          <label>语速<select name="speechRate"><option value="50">0.5×</option><option value="75">0.75×</option><option value="85">0.85×</option><option value="100">1×</option><option value="125">1.25×</option><option value="150">1.5×</option><option value="175">1.75×</option><option value="200">2×</option></select></label>
-        </section>
         <div class="preference-card">
           <label class="checkbox-row"><input name="autoStartEnabled" type="checkbox" />开机自动启动</label>
           <p>登录 Windows 后在后台启动 QuickTranslate，不主动显示窗口。</p>
@@ -217,8 +183,6 @@ export function mountSettings(): void {
     for (const language of languages) select.add(new Option(languageNames[language], language));
   }
   organizeSettings(root, form);
-  (form.elements.namedItem("speechProvider") as HTMLSelectElement).addEventListener("change", () => refreshSpeechPanels(form));
-  root.querySelector("#open-speech-key-page")!.addEventListener("click", () => void openKeyPage());
   root.querySelector("#test-cloud-ocr")!.addEventListener("click", () => void testCloudOcr(form));
   for (const [name, other] of [["globalShortcut", "ocrShortcut"], ["ocrShortcut", "globalShortcut"]]) {
     attachShortcutRecorder(form.elements.namedItem(name) as HTMLInputElement, form.elements.namedItem(other) as HTMLInputElement, root.querySelector<HTMLElement>(`#${name}-hint`)!);
@@ -227,14 +191,9 @@ export function mountSettings(): void {
   form.addEventListener("change", () => refreshDirty(form));
   root.querySelector("#discard")!.addEventListener("click", () => void discard(form));
   (form.elements.namedItem("cloudOcrBaseUrl") as HTMLInputElement).addEventListener("input", () => scheduleKeyStatus(form));
-  (form.elements.namedItem("cloudSpeechEndpoint") as HTMLSelectElement).addEventListener("change", () => scheduleKeyStatus(form));
-  root.querySelector("#test-cloud-speech")!.addEventListener("click", () => void testCloudSpeech(form));
-  root.querySelector("#toggle-speech-plugin")!.addEventListener("click", () => void toggleSpeechPlugin(form));
-  root.querySelector("#cancel-speech-plugin")!.addEventListener("click", () => void invoke("cancel_speech_plugin_install").catch(error => setStatus(errorMessage(error), "error")));
-  void listen<SpeechPluginStatus>("speech-plugin-progress", ({ payload }) => renderSpeechPlugin(payload)).then(() => invoke<SpeechPluginStatus>("get_speech_plugin_status")).then(renderSpeechPlugin).catch(error => { root.querySelector("#speech-plugin-status")!.textContent = errorMessage(error); });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    const invalid = invalidLearningField(form) ?? Array.from(form.querySelectorAll<HTMLInputElement>("input, select, textarea")).find(input => !input.disabled && !input.validity.valid);
+    const invalid = Array.from(form.querySelectorAll<HTMLInputElement>("input, select, textarea")).find(input => !input.disabled && !input.validity.valid);
     if (invalid) { selectSettingsPanel(form, invalid.closest<HTMLElement>("[data-settings-panel]")?.dataset.settingsPanel || "translation"); form.reportValidity(); return; }
     void save(form);
   });
@@ -285,9 +244,6 @@ export function mountSettings(): void {
     .querySelector<HTMLButtonElement>("#import-settings")!
     .addEventListener("click", () => void importSettings(form));
   void load(form).then(async () => {
-    savedRules = await loadLearningRules(form);
-    cleanState.set("learning", panelStates(form).get("learning") ?? "");
-    refreshDirty(form);
     await mountOnboarding(root, {
       providers: Object.keys(providerPresets),
       isLocal: provider => isLocalBaseUrl(providerPresets[provider]?.baseUrl || ""),
@@ -315,11 +271,8 @@ async function load(form: HTMLFormElement): Promise<void> {
     setInput(form, "cloudOcrModel", settings.cloudOcrModel);
     loadTranslation(form, settings.translation);
     setCheckbox(form, "autoStartEnabled", settings.autoStartEnabled);
-    await loadVoices(form, settings.speech);
     apiKeyConfigured = settings.apiKeyConfigured;
     cloudOcrApiKeyConfigured = settings.cloudOcrApiKeyConfigured;
-    cloudSpeechApiKeyConfigured = settings.cloudSpeechApiKeyConfigured;
-    refreshSpeechPanels(form);
     paddleOcrInstalled = settings.paddleOcrInstalled;
     updateKeyStatus(settings.apiKeyConfigured, isLocalBaseUrl(settings.baseUrl));
     updateCloudKeyStatus();
@@ -339,8 +292,8 @@ async function load(form: HTMLFormElement): Promise<void> {
 }
 
 function clearKeyInputs(form: HTMLFormElement): void {
-  for (const name of ["apiKey", "cloudOcrApiKey", "cloudSpeechApiKey"]) setInput(form, name, "");
-  for (const name of ["clearApiKey", "clearCloudOcrApiKey", "clearCloudSpeechApiKey"]) setCheckbox(form, name, false);
+  for (const name of ["apiKey", "cloudOcrApiKey"]) setInput(form, name, "");
+  for (const name of ["clearApiKey", "clearCloudOcrApiKey"]) setCheckbox(form, name, false);
 }
 
 // One string per category describing every field in it, so that categories with unsaved
@@ -376,7 +329,6 @@ function refreshDirty(form: HTMLFormElement): void {
 async function discard(form: HTMLFormElement): Promise<void> {
   form.querySelectorAll("[aria-invalid]").forEach(field => field.removeAttribute("aria-invalid"));
   await load(form);
-  savedRules = await loadLearningRules(form);
   markClean(form);
   setStatus("已恢复为上次保存的设置", "neutral");
 }
@@ -391,39 +343,29 @@ function scheduleKeyStatus(form: HTMLFormElement): void {
 async function loadKeyStatus(form: HTMLFormElement): Promise<void> {
   const value = formValue(form);
   try {
-    const status = await invoke<{ apiKeyConfigured: boolean; cloudOcrApiKeyConfigured: boolean; cloudSpeechApiKeyConfigured: boolean } | undefined>("get_key_status", { baseUrl: value.baseUrl, cloudOcrBaseUrl: value.cloudOcrBaseUrl, cloudSpeechEndpoint: value.speech.cloudEndpoint });
+    const status = await invoke<{ apiKeyConfigured: boolean; cloudOcrApiKeyConfigured: boolean } | undefined>("get_key_status", { baseUrl: value.baseUrl, cloudOcrBaseUrl: value.cloudOcrBaseUrl });
     if (!status) return;
     apiKeyConfigured = status.apiKeyConfigured;
     cloudOcrApiKeyConfigured = status.cloudOcrApiKeyConfigured;
-    cloudSpeechApiKeyConfigured = status.cloudSpeechApiKeyConfigured;
     refreshKeyStatus(form);
     updateCloudKeyStatus();
-    refreshSpeechPanels(form);
   } catch { /* The status line keeps what it showed; saving reports real problems. */ }
 }
 
 /** Saves the form; resolves to whether everything was saved. */
 async function save(form: HTMLFormElement): Promise<boolean> {
-  const rules = learningRulesFromForm(form);
-  const rulesChanged = !!rules && (rules.intervalHours !== savedRules?.intervalHours || rules.dailyLimit !== savedRules?.dailyLimit);
   setBusy(true);
   setStatus("正在保存…", "neutral");
   try {
     const settings = await invoke<SettingsView>("save_settings", { update: formValue(form) });
-    // The review rules are stored with the vocabulary; one Save button covers both.
-    if (rulesChanged) { await invoke("set_vocabulary_rules", { rules }); savedRules = rules; }
     loadAppearance(form, settings.appearance);
     (form.elements.namedItem("apiKey") as HTMLInputElement).value = "";
     (form.elements.namedItem("clearApiKey") as HTMLInputElement).checked = false;
     (form.elements.namedItem("cloudOcrApiKey") as HTMLInputElement).value = "";
     (form.elements.namedItem("clearCloudOcrApiKey") as HTMLInputElement).checked = false;
-    (form.elements.namedItem("cloudSpeechApiKey") as HTMLInputElement).value = "";
-    setCheckbox(form, "clearCloudSpeechApiKey", false);
     setCheckbox(form, "autoStartEnabled", settings.autoStartEnabled);
     apiKeyConfigured = settings.apiKeyConfigured;
     cloudOcrApiKeyConfigured = settings.cloudOcrApiKeyConfigured;
-    cloudSpeechApiKeyConfigured = settings.cloudSpeechApiKeyConfigured;
-    refreshSpeechPanels(form);
     paddleOcrInstalled = settings.paddleOcrInstalled;
     updateKeyStatus(settings.apiKeyConfigured, isLocalBaseUrl(settings.baseUrl));
     updateCloudKeyStatus();
@@ -546,8 +488,6 @@ async function importSettings(form: HTMLFormElement): Promise<void> {
     loadTranslation(form, backup.translation);
     setCheckbox(form, "autoStartEnabled", backup.autoStartEnabled);
     loadAppearance(form, backup.appearance);
-    await loadVoices(form, backup.speech || defaultSpeech);
-    refreshSpeechPanels(form);
     refreshKeyStatus(form);
     refreshOcrPanels(form);
     refreshDirty(form);
@@ -588,7 +528,6 @@ function formValue(form: HTMLFormElement): UpdateSettings {
   const cloudOcrApiKey = String(data.get("cloudOcrApiKey") || "").trim();
   return {
     appearance: appearanceFromForm(form),
-    speech: { provider: String(data.get("speechProvider") || "cloud") as "cloud" | "offline", cloudEndpoint: String(data.get("cloudSpeechEndpoint") || defaultSpeech.cloudEndpoint), cloudModel: String(data.get("cloudSpeechModel") || defaultSpeech.cloudModel).trim(), cloudChineseVoice: String(data.get("cloudChineseVoice") || "Cherry").trim(), cloudEnglishVoice: String(data.get("cloudEnglishVoice") || "Cherry").trim(), threads: Number(data.get("speechThreads") || 4), rate: Number(data.get("speechRate") || 100), chineseVoice: String(data.get("chineseVoice") || ""), englishVoice: String(data.get("englishVoice") || ""), bilingual: data.get("bilingual") === "on" },
     translation: {
       primaryLanguage: String(data.get("primaryLanguage") || "chinese") as Language,
       secondaryLanguage: String(data.get("secondaryLanguage") || "english") as Language,
@@ -608,8 +547,6 @@ function formValue(form: HTMLFormElement): UpdateSettings {
     clearApiKey: data.get("clearApiKey") === "on",
     cloudOcrApiKey: cloudOcrApiKey || undefined,
     clearCloudOcrApiKey: data.get("clearCloudOcrApiKey") === "on",
-    cloudSpeechApiKey: String(data.get("cloudSpeechApiKey") || "").trim() || undefined,
-    clearCloudSpeechApiKey: data.get("clearCloudSpeechApiKey") === "on",
     autoStartEnabled: data.get("autoStartEnabled") === "on",
   };
 }
@@ -747,73 +684,10 @@ function setBusy(busy: boolean): void {
   formBusy = busy;
   root.querySelectorAll<HTMLButtonElement>("button").forEach((button) => (button.disabled = busy));
   renderUpdate(updateState);
-  renderSpeechPlugin(speechPluginState);
   const form = root.querySelector<HTMLFormElement>("#settings-form");
   if (form) refreshDirty(form);
 }
 
-function renderSpeechPlugin(state: SpeechPluginStatus): void {
-  speechPluginState = state;
-  const busy = state.phase === "downloading" || state.phase === "verifying";
-  const toggle = root.querySelector<HTMLButtonElement>("#toggle-speech-plugin")!;
-  toggle.disabled = busy || formBusy;
-  toggle.textContent = state.installed ? "卸载音色插件" : state.present ? "卸载损坏插件后重装" : "一键安装中英文音色";
-  const cancel = root.querySelector<HTMLButtonElement>("#cancel-speech-plugin")!;
-  cancel.hidden = !busy; cancel.disabled = false;
-  const meter = root.querySelector<HTMLProgressElement>("#speech-plugin-progress")!;
-  meter.hidden = !busy; meter.max = state.downloadBytes; meter.value = state.downloaded;
-  root.querySelector("#speech-plugin-status")!.textContent = state.phase === "downloading" ? `正在下载 · ${formatBytes(state.downloaded)} / ${formatBytes(state.downloadBytes)}` : state.phase === "verifying" ? "正在安全解压与校验…" : state.message || (state.installed ? `已安装 · ${state.version}` : "未安装，Windows 系统音色仍可使用");
-}
-async function toggleSpeechPlugin(form: HTMLFormElement): Promise<void> {
-  try {
-    renderSpeechPlugin({ ...speechPluginState, phase: "verifying", message: "" });
-    const state = await invoke<SpeechPluginStatus>(speechPluginState.present || speechPluginState.installed ? "uninstall_speech_plugin" : "install_speech_plugin");
-    renderSpeechPlugin(state);
-    await loadVoices(form, formValue(form).speech);
-  } catch (error) {
-    renderSpeechPlugin({ ...speechPluginState, phase: speechPluginState.phase === "cancelled" ? "cancelled" : "error", message: errorMessage(error) });
-  }
-}
-
-async function loadVoices(form: HTMLFormElement, preferences = defaultSpeech): Promise<void> {
-  preferences = { ...defaultSpeech, ...preferences };
-  setInput(form, "speechProvider", preferences.provider);
-  setInput(form, "cloudSpeechEndpoint", preferences.cloudEndpoint);
-  setInput(form, "cloudSpeechModel", preferences.cloudModel);
-  setInput(form, "cloudChineseVoice", preferences.cloudChineseVoice);
-  setInput(form, "cloudEnglishVoice", preferences.cloudEnglishVoice);
-  setInput(form, "speechThreads", String(preferences.threads));
-  const threads = form.elements.namedItem("speechThreads") as HTMLSelectElement;
-  if (!threads.value) { threads.add(new Option(String(preferences.threads), String(preferences.threads))); threads.value = String(preferences.threads); }
-  setInput(form, "speechRate", String(preferences.rate));
-  const rates = form.elements.namedItem("speechRate") as HTMLSelectElement;
-  if (!rates.value) { rates.add(new Option(`${preferences.rate / 100}×`, String(preferences.rate))); rates.value = String(preferences.rate); }
-  setCheckbox(form, "bilingual", preferences.bilingual);
-  let voices: SpeechVoice[] = [];
-  try { voices = await invoke<SpeechVoice[]>("list_speech_voices"); root.querySelector("#voice-status")!.textContent = `检测到 ${voices.length} 个离线音色；每段文字自动匹配中英文。`; }
-  catch (error) { root.querySelector("#voice-status")!.textContent = errorMessage(error); }
-  for (const [name, language, saved] of [["chineseVoice", "zh", preferences.chineseVoice], ["englishVoice", "en", preferences.englishVoice]]) {
-    const select = form.elements.namedItem(name) as HTMLSelectElement;
-    select.replaceChildren(new Option(`自动选择${language === "zh" ? "中文" : "英文"}音色`, ""));
-    for (const voice of voices.filter(voice => voice.language.toLowerCase().startsWith(language))) select.add(new Option(`${voice.name} · ${voice.language}`, voice.id));
-    if (saved && !Array.from(select.options).some(option => option.value === saved)) select.add(new Option("已保存的音色（当前不可用，请重新选择）", saved));
-    select.value = saved;
-  }
-}
-function refreshSpeechPanels(form: HTMLFormElement): void {
-  const cloud = (form.elements.namedItem("speechProvider") as HTMLSelectElement).value === "cloud";
-  root.querySelector<HTMLElement>("#cloud-speech-options")!.hidden = !cloud;
-  root.querySelector<HTMLElement>("#offline-speech-options")!.hidden = cloud;
-  root.querySelector("#speech-key-status")!.textContent = cloudSpeechApiKeyConfigured ? "已保存这个地域的云端朗读 API Key" : "这个地域尚未配置云端朗读 API Key；朗读前需配置，或选择离线方案";
-}
-async function testCloudSpeech(form: HTMLFormElement): Promise<void> {
-  setBusy(true); setStatus("正在测试云端朗读（会合成一条短句）…", "neutral");
-  try {
-    const timing = await invoke<{ firstAudioMs: number; totalMs: number; cached: boolean }>("test_cloud_speech", { update: formValue(form) });
-    setStatus(`云端朗读连接成功，首音频 ${timing.firstAudioMs} ms，合成总耗时 ${timing.totalMs} ms（不等于实际播放延迟）`, "success");
-  } catch (error) { reportError(form, error); }
-  finally { setBusy(false); }
-}
 function renderUpdate(progress: UpdateProgress): void {
   updateState = progress;
   const downloading = progress.phase === "downloading" || progress.phase === "verifying";

@@ -118,7 +118,7 @@ impl KeyChange<'_> {
     }
 }
 
-pub(crate) fn key_changes(update: &UpdateSettings) -> [KeyChange<'_>; 3] {
+pub(crate) fn key_changes(update: &UpdateSettings) -> [KeyChange<'_>; 2] {
     [
         KeyChange {
             kind: SecretKind::Translation,
@@ -129,11 +129,6 @@ pub(crate) fn key_changes(update: &UpdateSettings) -> [KeyChange<'_>; 3] {
             kind: SecretKind::CloudOcr,
             entered: update.cloud_ocr_api_key.as_deref(),
             clear: update.clear_cloud_ocr_api_key,
-        },
-        KeyChange {
-            kind: SecretKind::CloudSpeech,
-            entered: update.cloud_speech_api_key.as_deref(),
-            clear: update.clear_cloud_speech_api_key,
         },
     ]
 }
@@ -181,10 +176,6 @@ pub fn save_settings(update: UpdateSettings, app: AppHandle) -> Result<SettingsV
             change.apply(secrets, endpoint)?;
         }
         state.settings.replace(candidate)?;
-        state.cloud_speech.stop();
-        let _ = app.emit("speech-stop", "settings");
-        state.cloud_speech.clear_cache();
-        state.speech_plugin.stop_synthesis();
         Ok(())
     })();
 
@@ -218,14 +209,12 @@ pub fn save_settings(update: UpdateSettings, app: AppHandle) -> Result<SettingsV
 pub struct KeyStatus {
     api_key_configured: bool,
     cloud_ocr_api_key_configured: bool,
-    cloud_speech_api_key_configured: bool,
 }
 
 #[tauri::command]
 pub fn get_key_status(
     base_url: String,
     cloud_ocr_base_url: String,
-    cloud_speech_endpoint: String,
     app: AppHandle,
 ) -> Result<KeyStatus, AppError> {
     let state = app.state::<AppState>();
@@ -235,10 +224,6 @@ pub fn get_key_status(
     Ok(KeyStatus {
         api_key_configured: configured(SecretKind::Translation, &base_url)?,
         cloud_ocr_api_key_configured: configured(SecretKind::CloudOcr, &cloud_ocr_base_url)?,
-        cloud_speech_api_key_configured: configured(
-            SecretKind::CloudSpeech,
-            &cloud_speech_endpoint,
-        )?,
     })
 }
 
@@ -424,7 +409,6 @@ pub fn export_settings_backup(app: AppHandle) -> Result<String, AppError> {
     let settings = state.settings.get()?;
     let backup = SettingsBackup {
         appearance: settings.appearance,
-        speech: settings.speech,
         translation: settings.translation,
         schema_version: CURRENT_SETTINGS_SCHEMA,
         provider: settings.provider,

@@ -10,16 +10,16 @@ pub trait SecretStore: Send + Sync {
     fn remove(&self, account: &str) -> Result<(), AppError>;
 }
 
-/// The three services that take their own API key.
+/// The two services that take their own API key. A key for the speech service of earlier
+/// versions may still be in the credential store; nothing reads it any more.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SecretKind {
     Translation,
     CloudOcr,
-    CloudSpeech,
 }
 
 impl SecretKind {
-    pub const ALL: [Self; 3] = [Self::Translation, Self::CloudOcr, Self::CloudSpeech];
+    pub const ALL: [Self; 2] = [Self::Translation, Self::CloudOcr];
 
     /// The account name used before keys were bound to an address. Still read once, to move
     /// an existing key to the address it was being used with.
@@ -27,7 +27,6 @@ impl SecretKind {
         match self {
             Self::Translation => "openai-compatible-api-key",
             Self::CloudOcr => "cloud-ocr-api-key",
-            Self::CloudSpeech => "cloud-speech-api-key",
         }
     }
 
@@ -36,7 +35,6 @@ impl SecretKind {
         match self {
             Self::Translation => &settings.base_url,
             Self::CloudOcr => &settings.cloud_ocr_base_url,
-            Self::CloudSpeech => &settings.speech.cloud_endpoint,
         }
     }
 

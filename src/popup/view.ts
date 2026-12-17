@@ -1,5 +1,3 @@
-import { splitSpeech, type ReadSide } from "../speech/reader";
-import { speakerMarkup } from "../ui/icons";
 import type { AppError, TranslationResult } from "../types";
 
 /** What the popup offers next to an error message. */
@@ -88,24 +86,22 @@ export function buildError(error: AppError | undefined, hasSource: boolean, shor
   return box;
 }
 
-/** A label with a read-aloud button, as above the source and above the translation. */
-export function buildHeading(label: string, speakLabel: string, id: string, side: ReadSide): HTMLElement {
+/** A label, as above the source and above the translation. */
+export function buildHeading(label: string): HTMLElement {
   const heading = document.createElement("div");
   heading.className = "section-heading";
-  heading.innerHTML = `<p class="section-label"></p>${speakerMarkup(speakLabel, id)}`;
+  heading.innerHTML = `<p class="section-label"></p>`;
   heading.querySelector(".section-label")!.textContent = label;
-  heading.querySelector<HTMLButtonElement>("button")!.dataset.readSide = side;
   return heading;
 }
 
-/** Text split into the paragraphs the reader highlights one at a time. */
-export function appendSegments(container: HTMLElement, text: string, side: ReadSide): void {
-  for (const segment of splitSpeech(text, side)) {
+/** Text as paragraphs, one per line of the original. */
+export function appendParagraphs(container: HTMLElement, text: string): void {
+  for (const line of text.replace(/\r\n?/g, "\n").split(/\n+/)) {
+    if (!line.trim()) continue;
     const paragraph = document.createElement("p");
-    paragraph.className = "read-segment";
-    paragraph.dataset.side = side;
-    paragraph.dataset.index = String(segment.index);
-    paragraph.textContent = segment.text;
+    paragraph.className = "text-paragraph";
+    paragraph.textContent = line.trim();
     container.append(paragraph);
   }
 }
@@ -122,10 +118,10 @@ export function isLongSource(text: string): boolean {
 export function buildSelectionSource(text: string): HTMLElement {
   const section = document.createElement("section");
   section.className = "source-section";
-  section.append(buildHeading("原文", "朗读原文", "read-source", "source"));
+  section.append(buildHeading("原文"));
   const body = document.createElement("div");
   body.className = "original-text";
-  appendSegments(body, text, "source");
+  appendParagraphs(body, text);
   section.append(body);
   if (isLongSource(text)) {
     body.dataset.collapsed = "true";
@@ -159,7 +155,7 @@ export function buildLoading(text: string): HTMLElement {
 export function appendResult(content: HTMLElement, result: TranslationResult): void {
   const translation = document.createElement("div");
   translation.className = "translation";
-  appendSegments(translation, result.translation, "translation");
+  appendParagraphs(translation, result.translation);
   content.append(translation);
   const details: Array<[string, string | undefined]> = [
     ["word-detail", [result.partOfSpeech, result.phonetic].filter(Boolean).join(" · ")],

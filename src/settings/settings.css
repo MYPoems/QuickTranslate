@@ -48,7 +48,7 @@
 .diagnostics-card summary, .backup-card summary { cursor: pointer; }
 .diagnostics-card pre, .backup-card textarea { background: var(--surface); color: var(--muted); font: 12px/1.6 Consolas, monospace; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; margin-top: 12px; }
 .backup-actions, .update-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.key-status, #voice-status, #speech-plugin-status { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.key-status { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 #update-status { overflow-wrap: anywhere; }
 progress { width: 100%; accent-color: var(--accent-strong); }
 #release-notes-text { white-space: pre-wrap; }

@@ -24,7 +24,6 @@ export function mountOcr(): void {
         <span>松开后自动识别并翻译 · Esc 取消</span>
       </div>
       <div id="ocr-selection" class="ocr-selection" hidden><span id="ocr-size" class="ocr-size"></span></div>
-      <p id="ocr-status" class="ocr-status" hidden>正在识别…</p>
     </main>`;
   const surface = root.querySelector<HTMLElement>("#ocr-surface")!;
   surface.addEventListener("pointerdown", startSelection);
@@ -67,16 +66,37 @@ function finishSelection(event: PointerEvent): void {
     return;
   }
   submitting = true;
+  void capture({ x: left, y: top, width, height });
+}
+
+/**
+ * The screenshot is taken from the screen, and the overlay is on that screen until the
+ * backend has hidden it. Anything still drawn then ends up in the picture: the size label
+ * inside the selection was read along with the text and translated. So everything the
+ * overlay draws is cleared, and painted, before recognition is asked for.
+ */
+async function capture(region: { x: number; y: number; width: number; height: number }): Promise<void> {
+  clearSurface();
+  await nextPaint();
+  try {
+    await recognize(region);
+  } catch {
+    // Never leave the full-screen input-capturing overlay open after an IPC failure.
+    await hide();
+  } finally {
+    submitting = false;
+  }
+}
+
+function clearSurface(): void {
+  root.querySelector<HTMLElement>("#ocr-surface")!.classList.add("capturing");
   root.querySelector<HTMLElement>(".ocr-instructions")!.hidden = true;
-  root.querySelector<HTMLElement>("#ocr-status")!.hidden = false;
-  void recognize({ x: left, y: top, width, height })
-    .catch(async () => {
-      // Never leave the full-screen input-capturing overlay open after an IPC failure.
-      await hide();
-    })
-    .finally(() => {
-      submitting = false;
-    });
+  root.querySelector<HTMLElement>("#ocr-selection")!.hidden = true;
+}
+
+/** Resolves once the frame after the next one has been drawn. */
+function nextPaint(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 }
 
 async function recognize(region: {
@@ -167,9 +187,9 @@ function updateSelection(x1: number, y1: number, x2: number, y2: number): void {
 function reset(): void {
   dragging = false;
   submitting = false;
+  root.querySelector<HTMLElement>("#ocr-surface")!.classList.remove("capturing");
   root.querySelector<HTMLElement>("#ocr-selection")!.hidden = true;
   root.querySelector<HTMLElement>(".ocr-instructions")!.hidden = false;
-  root.querySelector<HTMLElement>("#ocr-status")!.hidden = true;
 }
 
 async function hide(): Promise<void> {

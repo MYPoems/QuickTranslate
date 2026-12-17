@@ -24,8 +24,7 @@
 /* Text that is still arriving. */
 .translation.streaming { white-space: pre-wrap; overflow-wrap: anywhere; }
 .translation.streaming::after { content: "▍"; margin-left: 2px; color: var(--accent); animation: caret 1s steps(2) infinite; }
-.read-segment { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 4px; }
-.reading-active { background: var(--selected); color: var(--accent); }
+.text-paragraph { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 4px; }
 .word-detail, .example, .hint { color: var(--muted); font-size: 13px; line-height: 1.6; }
 .hint { margin: 0; }
 .definitions { padding-left: 20px; line-height: 1.6; font-size: 14px; }
@@ -38,21 +37,19 @@
 .content.failed > .section-heading { display: none; }
 .error-box { display: grid; gap: 8px; }
 .error-box p { margin: 0; }
-.error-message, .reading-status[data-error="true"], .popup-toast[data-error="true"] { color: var(--danger); overflow-wrap: anywhere; }
+.error-message, .popup-toast[data-error="true"] { color: var(--danger); overflow-wrap: anywhere; }
 .error-hint { color: var(--muted); font-size: 13px; line-height: 1.6; }
 .error-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .manual-form { display: grid; gap: 8px; }
 .manual-form textarea { width: 100%; min-height: 72px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface); color: var(--text); font: inherit; line-height: 1.6; }
 .manual-form small { opacity: .75; font-size: 11px; }
 
-.reading-status { flex: none; margin: 0; padding: 4px 16px 8px; font-size: 12px; color: var(--muted); max-height: 65px; overflow: auto; }
 /* A confirmation that floats above the footer instead of relabelling a button. */
 .popup-toast { position: absolute; left: 12px; bottom: 58px; z-index: 1; margin: 0; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 12px; box-shadow: 0 4px 14px #0002; pointer-events: none; }
 .actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); flex: none; min-height: 50px; }
 .text-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; white-space: nowrap; }
 .text-button.primary-button { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--accent-text); }
 .text-button:not(:disabled):hover { filter: brightness(.96); }
-.collect-context { min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; display: block; border: 0; background: transparent; color: var(--accent); font-size: 12px; }
 .inline-retry { color: var(--accent); background: transparent; border: 0; padding: 6px 0; white-space: normal; }
 .popup-menu { position: absolute; bottom: 61px; right: 10px; width: min(245px, calc(100% - 20px)); max-height: calc(100% - 75px); overflow-y: auto; z-index: 2; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 6px 22px #0003; }
 .popup-menu > button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; padding: 9px 10px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 13px; }
@@ -76,7 +73,7 @@
   .content > .section-heading, .source-section > .section-heading, #toggle-source { display: none; }
   .source-section { padding-bottom: 4px; margin-bottom: 6px; }
   .original-text, .original-text[data-collapsed="true"] { max-height: 1.6em; overflow: hidden; mask-image: none; font-size: 12px; color: var(--muted); }
-  .original-text .read-segment { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .original-text .text-paragraph { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .recognized-text { min-height: 28px; max-height: 28px; padding-block: 2px; }
   .translation { font-size: 16px; line-height: 1.5; }
   .actions { min-height: 42px; padding: 5px 10px; }

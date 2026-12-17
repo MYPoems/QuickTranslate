@@ -1,7 +1,6 @@
 param(
     [string]$Installer,
-    [Parameter(Mandatory = $true)][string]$ExpectedSha256,
-    [switch]$OpenVocabulary
+    [Parameter(Mandatory = $true)][string]$ExpectedSha256
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -35,6 +34,6 @@ try {
 $installerProcess = Start-Process -FilePath $installerPath -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
 if ($installerProcess.ExitCode -ne 0) { throw "安装失败，退出码 $($installerProcess.ExitCode)。保留备份：$backupRoot" }
 if (!(Test-Path -LiteralPath $installedExe)) { throw "安装器返回成功但未找到预期应用。保留备份：$backupRoot" }
-if (!(Get-Process quicktranslate -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $installedExe })) { if ($OpenVocabulary) { Start-Process -FilePath $installedExe -ArgumentList '--vocabulary' -WindowStyle Hidden } else { Start-Process -FilePath $installedExe -WindowStyle Hidden } }
+if (!(Get-Process quicktranslate -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $installedExe })) { Start-Process -FilePath $installedExe -WindowStyle Hidden }
 Write-Host "Installed: $installedExe"
 Write-Host "Backup: $backupRoot"

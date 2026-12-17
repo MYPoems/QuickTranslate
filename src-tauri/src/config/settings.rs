@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use crate::{
     errors::AppError,
     security::{get_key, SecretKind, SecretStore},
-    speech::SpeechPreferences,
     translation::preferences::TranslationPreferences,
 };
 
@@ -88,7 +87,6 @@ pub struct AppSettings {
     pub ocr_language: OcrLanguage,
     pub cloud_ocr_base_url: String,
     pub cloud_ocr_model: String,
-    pub speech: SpeechPreferences,
     /// Languages, glossary and extra requirements. Absent from files written by earlier
     /// versions, which load with the defaults.
     pub translation: TranslationPreferences,
@@ -108,7 +106,6 @@ impl Default for AppSettings {
             ocr_language: OcrLanguage::Auto,
             cloud_ocr_base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1".into(),
             cloud_ocr_model: "qwen3.5-ocr".into(),
-            speech: SpeechPreferences::default(),
             translation: TranslationPreferences::default(),
         }
     }
@@ -131,7 +128,6 @@ fn legacy_ocr_engine() -> OcrEngineKind {
 #[serde(rename_all = "camelCase")]
 pub struct SettingsView {
     pub appearance: AppearancePreferences,
-    pub speech: SpeechPreferences,
     pub translation: TranslationPreferences,
     pub provider: String,
     pub base_url: String,
@@ -144,7 +140,6 @@ pub struct SettingsView {
     pub cloud_ocr_model: String,
     pub api_key_configured: bool,
     pub cloud_ocr_api_key_configured: bool,
-    pub cloud_speech_api_key_configured: bool,
     pub paddle_ocr_installed: bool,
     pub auto_start_enabled: bool,
 }
@@ -154,8 +149,6 @@ pub struct SettingsView {
 pub struct UpdateSettings {
     #[serde(default)]
     pub appearance: AppearancePreferences,
-    #[serde(default)]
-    pub speech: SpeechPreferences,
     #[serde(default)]
     pub translation: TranslationPreferences,
     pub provider: String,
@@ -173,9 +166,6 @@ pub struct UpdateSettings {
     pub cloud_ocr_api_key: Option<String>,
     #[serde(default)]
     pub clear_cloud_ocr_api_key: bool,
-    pub cloud_speech_api_key: Option<String>,
-    #[serde(default)]
-    pub clear_cloud_speech_api_key: bool,
     #[serde(default)]
     pub auto_start_enabled: bool,
 }
@@ -227,10 +217,8 @@ impl SettingsStore {
         };
         let api_key_configured = configured(SecretKind::Translation)?;
         let cloud_ocr_api_key_configured = configured(SecretKind::CloudOcr)?;
-        let cloud_speech_api_key_configured = configured(SecretKind::CloudSpeech)?;
         Ok(SettingsView {
             appearance: settings.appearance,
-            speech: settings.speech,
             translation: settings.translation,
             provider: settings.provider,
             base_url: settings.base_url,
@@ -243,7 +231,6 @@ impl SettingsStore {
             cloud_ocr_model: settings.cloud_ocr_model,
             api_key_configured,
             cloud_ocr_api_key_configured,
-            cloud_speech_api_key_configured,
             paddle_ocr_installed,
             auto_start_enabled,
         })
@@ -251,7 +238,6 @@ impl SettingsStore {
 
     pub fn validate(update: &UpdateSettings) -> Result<AppSettings, AppError> {
         update.appearance.validate()?;
-        update.speech.validate()?;
         let provider = update.provider.trim().to_string();
         let model = update.model.trim().to_string();
         let global_shortcut = update.global_shortcut.trim().to_string();
@@ -296,7 +282,6 @@ impl SettingsStore {
 
         Ok(AppSettings {
             appearance: update.appearance.clone(),
-            speech: update.speech.clone(),
             translation: update.translation.validated()?,
             schema_version: CURRENT_SETTINGS_SCHEMA,
             provider,
@@ -494,11 +479,6 @@ mod tests {
             schema_version: 4,
             model: "custom-model".into(),
             ocr_engine: OcrEngineKind::Paddle,
-            speech: SpeechPreferences {
-                english_voice: "my-voice".into(),
-                rate: 125,
-                ..SpeechPreferences::default()
-            },
             ..AppSettings::default()
         };
         let mut raw = serde_json::to_value(&before).unwrap();
@@ -550,26 +530,21 @@ mod tests {
     }
 
     #[test]
-    fn v12_speech_migration_defaults_cloud_but_preserves_local_voice_and_history_path() {
+    fn settings_written_while_read_aloud_existed_still_load() {
+        // Versions up to 1.7.2 kept read-aloud preferences in the file. Such a file must load
+        // with everything else intact, and the next save simply leaves the block out.
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("settings.json");
-        let old = r#"{"schemaVersion":3,"model":"my-model","globalShortcut":"Alt+Q","ocrShortcut":"Alt+W","speech":{"rate":125,"chineseVoice":"plugin:kokoro:58","englishVoice":"my-en-voice","bilingual":true}}"#;
+        let old = r#"{"schemaVersion":5,"model":"my-model","globalShortcut":"Alt+Q","ocrShortcut":"Alt+W","ocrEngine":"paddle","speech":{"provider":"cloud","rate":125,"chineseVoice":"plugin:kokoro:58","cloudEndpoint":"wss://dashscope.aliyuncs.com/api-ws/v1/realtime"}}"#;
         fs::write(&path, old).unwrap();
-        let upgraded = SettingsStore::load(path.clone()).unwrap().get().unwrap();
-        assert_eq!(
-            upgraded.speech.provider,
-            crate::speech::SpeechProvider::Cloud
-        );
-        assert_eq!(upgraded.speech.chinese_voice, "plugin:kokoro:58");
-        assert_eq!(upgraded.speech.english_voice, "my-en-voice");
-        assert_eq!(upgraded.speech.rate, 125);
-        assert!(upgraded.speech.bilingual);
-        assert_eq!(upgraded.model, "my-model");
-        assert_eq!(
-            fs::read_to_string(migration_backup_path(&path, 3)).unwrap(),
-            old
-        );
-        assert_eq!(SettingsStore::load(path).unwrap().get().unwrap(), upgraded);
+        let store = SettingsStore::load(path.clone()).unwrap();
+        let loaded = store.get().unwrap();
+        assert_eq!(loaded.model, "my-model");
+        assert_eq!(loaded.ocr_engine, OcrEngineKind::Paddle);
+        store.replace(loaded.clone()).unwrap();
+        let saved = fs::read_to_string(&path).unwrap();
+        assert!(!saved.contains("speech"), "{saved}");
+        assert_eq!(SettingsStore::load(path).unwrap().get().unwrap(), loaded);
     }
 
     #[test]
@@ -591,7 +566,6 @@ mod tests {
             fs::read_to_string(migration_backup_path(&path, 2)).unwrap(),
             fixture
         );
-        assert_eq!(upgraded.speech, SpeechPreferences::default());
         let first = fs::read(&path).unwrap();
         let reopened = SettingsStore::load(path.clone()).unwrap().get().unwrap();
         assert_eq!(upgraded, reopened);
@@ -625,18 +599,13 @@ mod tests {
     }
 
     #[test]
-    fn voice_preferences_and_keys_privacy_survive_save_reload() {
+    fn preferences_survive_save_reload_without_keys() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("settings.json");
         let store = SettingsStore::load(path.clone()).unwrap();
         let candidate = AppSettings {
-            speech: SpeechPreferences {
-                rate: 125,
-                chinese_voice: "Chinese-test".into(),
-                english_voice: "English-test".into(),
-                bilingual: true,
-                ..SpeechPreferences::default()
-            },
+            model: "custom-model".into(),
+            ocr_language: OcrLanguage::English,
             ..AppSettings::default()
         };
         store.replace(candidate.clone()).unwrap();
@@ -686,7 +655,6 @@ mod tests {
     fn update(base_url: &str) -> UpdateSettings {
         UpdateSettings {
             appearance: AppearancePreferences::default(),
-            speech: SpeechPreferences::default(),
             translation: TranslationPreferences::default(),
             provider: "OpenAI Compatible".into(),
             base_url: base_url.into(),
@@ -701,8 +669,6 @@ mod tests {
             clear_api_key: false,
             cloud_ocr_api_key: None,
             clear_cloud_ocr_api_key: false,
-            cloud_speech_api_key: None,
-            clear_cloud_speech_api_key: false,
             auto_start_enabled: false,
         }
     }

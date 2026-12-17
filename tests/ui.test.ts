@@ -3,19 +3,16 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { JSDOM } from "jsdom";
 import { readFile } from "node:fs/promises";
-import { defaultSpeech } from "../src/speech/reader";
 import type { SettingsView, UpdateProgress, TranslationEvent } from "../src/types";
 
-const settings: SettingsView = { provider: "阿里云百炼", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-turbo", globalShortcut: "Alt+Q", ocrShortcut: "Alt+W", ocrEngine: "cloud", ocrLanguage: "auto", cloudOcrBaseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", cloudOcrModel: "qwen3.5-ocr", apiKeyConfigured: false, cloudOcrApiKeyConfigured: false, paddleOcrInstalled: false, autoStartEnabled: false, speech: { ...defaultSpeech, rate: 85, chineseVoice: "zh-test", englishVoice: "removed-voice" } };
+const settings: SettingsView = { provider: "阿里云百炼", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-turbo", globalShortcut: "Alt+Q", ocrShortcut: "Alt+W", ocrEngine: "cloud", ocrLanguage: "auto", cloudOcrBaseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", cloudOcrModel: "qwen3.5-ocr", apiKeyConfigured: false, cloudOcrApiKeyConfigured: false, paddleOcrInstalled: false, autoStartEnabled: false };
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
 settings.appearance = { theme: "system", popupOpacity: 96 };
-settings.cloudSpeechApiKeyConfigured = false;
 async function settle() { for (let i = 0; i < 4; i++) await tick(); }
 
-async function mount(entry: "settings" | "popup" | "history", replies: Record<string, unknown> = {}) {
+async function mount(entry: "settings" | "popup" | "history" | "ocr", replies: Record<string, unknown> = {}) {
   const dom = new JSDOM('<main id="app"></main>', { url: "http://localhost/" });
   const globals = globalThis as unknown as Record<string, unknown>;
-  globals.AudioContext = class { async resume() {} };
   for (const name of ["window", "document", "HTMLElement", "HTMLInputElement", "HTMLSelectElement", "HTMLFormElement", "HTMLTextAreaElement", "FormData", "Option"]) globals[name] = (dom.window as unknown as Record<string, unknown>)[name];
   dom.window.HTMLElement.prototype.scrollIntoView = () => {};
   dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
@@ -32,9 +29,6 @@ async function mount(entry: "settings" | "popup" | "history", replies: Record<st
       if (command === "get_settings") return settings;
       if (command === "get_appearance_preferences") return { theme: "system", popupOpacity: 96 };
       if (command === "list_translation_history") return [{ id: 1, sourceText: "Stay curious.", translation: "保持好奇。", sourceLanguage: "en", targetLanguage: "zh", provider: "QA", model: "fixture", createdAt: 1, favorite: false }];
-      if (command === "get_speech_preferences") return { ...settings.speech, provider: "offline" };
-      if (command === "get_speech_plugin_status") return { installed: false, phase: "idle", downloaded: 0, downloadBytes: 171837079, version: "test", message: "" };
-      if (command === "list_speech_voices") return [{ id: "zh-test", name: "Test Chinese", language: "zh-CN" }];
       if (command === "get_update_state") return update;
       if (command === "get_popup_pinned") return false;
       if (command === "get_shortcuts") return { globalShortcut: "Ctrl+Shift+T", ocrShortcut: "Alt+W" };
@@ -46,21 +40,49 @@ async function mount(entry: "settings" | "popup" | "history", replies: Record<st
       }
       if (command === "download_update") { update = { ...update, phase: "downloading", downloaded: 1234, total: 5000 }; qa.emit("update-progress", update); }
       if (command === "cancel_update_download") { update = { ...update, phase: "cancelled", message: "已取消" }; qa.emit("update-progress", update); }
-      if (command === "synthesize_speech") throw { code: "SPEECH_ERROR", message: "missing voice" };
       return undefined;
     },
   };
   globals.__qa = qa;
-  const result = await build({ entryPoints: [`src/${entry}/${entry}.ts`], bundle: true, write: false, format: "esm", platform: "browser", loader: { ".css": "empty" }, plugins: [{ name: "tauri-test-stub", setup(builder) {
+  const result = await build({ entryPoints: [`src/${entry}/${entry}.ts`], bundle: true, write: false, format: "esm", platform: "browser", loader: { ".css": "empty" }, external: ["@paddleocr/paddleocr-js"], plugins: [{ name: "tauri-test-stub", setup(builder) {
     builder.onResolve({ filter: /^@tauri-apps\/api\// }, args => ({ path: args.path, namespace: "qa" }));
-    builder.onLoad({ filter: /.*/, namespace: "qa" }, () => ({ contents: "export class Channel { onmessage = () => {}; } export const invoke = (...args) => globalThis.__qa.invoke(...args); export const listen = (...args) => globalThis.__qa.listen(...args); export const emit = (...args) => globalThis.__qa.emit(...args); export const getCurrentWindow = () => ({onFocusChanged: async () => () => {}});" }));
+    builder.onLoad({ filter: /.*/, namespace: "qa" }, () => ({ contents: "export class Channel { onmessage = () => {}; } export const convertFileSrc = (path) => path; export const invoke = (...args) => globalThis.__qa.invoke(...args); export const listen = (...args) => globalThis.__qa.listen(...args); export const emit = (...args) => globalThis.__qa.emit(...args); export const getCurrentWindow = () => ({onFocusChanged: async () => () => {}});" }));
   } }] });
   const module = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text + `\n//# sourceURL=quicktranslate-${entry}-test-${Math.random()}.js`).toString("base64")}`);
-  module[{ settings: "mountSettings", popup: "mountPopup", history: "mountHistory" }[entry]]();
+  module[{ settings: "mountSettings", popup: "mountPopup", history: "mountHistory", ocr: "mountOcr" }[entry]]();
   await settle();
   const element = <T extends HTMLElement>(selector: string) => dom.window.document.querySelector<T>(selector)!;
   return { dom, qa, calls, element, close: () => dom.window.close() };
 }
+
+test("the region is recognised only after the overlay has painted itself empty", async () => {
+  // The screenshot comes from the screen; whatever the overlay still shows is captured with
+  // the text. The size label inside the selection used to be read and translated.
+  const frames: Array<() => void> = [];
+  const globals = globalThis as unknown as Record<string, unknown>;
+  globals.requestAnimationFrame = (callback: () => void) => frames.push(callback);
+  const { element, calls, dom, close } = await mount("ocr", { recognize_ocr_region: { kind: "done" } });
+  try {
+    dom.window.HTMLElement.prototype.setPointerCapture = () => {};
+    const surface = element("#ocr-surface");
+    const pointer = (type: string, x: number, y: number) => surface.dispatchEvent(new dom.window.MouseEvent(type, { button: 0, clientX: x, clientY: y, bubbles: true }));
+    pointer("pointerdown", 100, 100);
+    pointer("pointermove", 400, 220);
+    assert.equal(element("#ocr-selection").hidden, false);
+    assert.match(element("#ocr-size").textContent || "", /300 × 120/);
+    pointer("pointerup", 400, 220);
+    assert.equal(element("#ocr-selection").hidden, true, "the box and its size label are gone");
+    assert.equal(element<HTMLElement>(".ocr-instructions").hidden, true);
+    assert.ok(surface.classList.contains("capturing"), "the dimming is gone");
+    assert.equal(dom.window.document.querySelector("#ocr-status"), null, "no status is drawn over the screen");
+    await settle();
+    assert.equal(calls.some(call => call.command === "recognize_ocr_region"), false, "not before the empty overlay is painted");
+    frames.shift()!(); await settle();
+    assert.equal(calls.some(call => call.command === "recognize_ocr_region"), false);
+    frames.shift()!(); await settle();
+    assert.deepEqual(calls.find(call => call.command === "recognize_ocr_region")?.args, { region: { x: 100, y: 100, width: 300, height: 120 } });
+  } finally { close(); delete globals.requestAnimationFrame; }
+});
 
 test("popup native drag is limited to blank caption and popup-only capability", async () => {
   const { element, dom, close } = await mount("popup");
@@ -85,36 +107,21 @@ test("popup native drag is limited to blank caption and popup-only capability", 
   } finally { close(); }
 });
 
-test("settings preserve installed/missing voices, rate and preference on save", async () => {
-  const { element, calls, close } = await mount("settings");
+test("settings have no read-aloud or learning category, and saving sends neither", async () => {
+  const { element, calls, dom, close } = await mount("settings");
   try {
-    assert.equal(element<HTMLSelectElement>('[name="speechRate"]').value, "85");
-    assert.equal(element<HTMLSelectElement>('[name="chineseVoice"]').value, "zh-test");
-    assert.equal(element<HTMLSelectElement>('[name="englishVoice"]').value, "removed-voice");
-    assert.match(element('[name="englishVoice"]').textContent || "", /不可用/);
-    assert.equal(element('[name="bilingual"]'), null);
+    const tabs = Array.from(dom.window.document.querySelectorAll<HTMLElement>("[data-settings-tab]")).map(tab => tab.dataset.settingsTab);
+    assert.deepEqual(tabs, ["translation", "ocr", "general", "maintenance"]);
+    for (const name of ["speechProvider", "cloudSpeechApiKey", "intervalHours", "dailyLimit"]) {
+      assert.equal(dom.window.document.querySelector(`[name="${name}"]`), null, name);
+    }
     element<HTMLFormElement>("form").dispatchEvent(new window.Event("submit", { cancelable: true }));
     await settle();
-    const save = calls.find(call => call.command === "save_settings")!;
-    assert.deepEqual((save.args.update as { speech: unknown }).speech, { ...settings.speech, bilingual: false });
+    const update = calls.find(call => call.command === "save_settings")!.args.update as Record<string, unknown>;
+    for (const field of ["speech", "cloudSpeechApiKey", "clearCloudSpeechApiKey"]) assert.equal(field in update, false, field);
+    assert.equal(calls.some(call => /speech|vocabulary/.test(call.command)), false);
   } finally { close(); }
 });
-test("cloud is default with explicit privacy notice, independent key and manual offline switch", async () => {
-  const { element, calls, close } = await mount("settings");
-  try {
-    assert.equal(element<HTMLSelectElement>('[name="speechProvider"]').value, "cloud");
-    assert.equal(element("#cloud-speech-options").hidden, false); assert.equal(element("#offline-speech-options").hidden, true);
-    assert.match(element("#cloud-speech-options").textContent || "", /上传.*费用/);
-    assert.match(element("#speech-key-status").textContent || "", /尚未配置/);
-    assert.equal(calls.some(call => call.command === "stream_cloud_speech" || call.command === "test_cloud_speech"), false);
-    const provider = element<HTMLSelectElement>('[name="speechProvider"]'); provider.value = "offline"; provider.dispatchEvent(new window.Event("change"));
-    assert.equal(element("#offline-speech-options").hidden, false);
-    element<HTMLFormElement>("form").dispatchEvent(new window.Event("submit", { cancelable: true })); await settle();
-    const update = calls.find(call => call.command === "save_settings")!.args.update as { speech: { provider: string; chineseVoice: string }; cloudSpeechApiKey?: string };
-    assert.equal(update.speech.provider, "offline"); assert.equal(update.speech.chineseVoice, "zh-test"); assert.equal(update.cloudSpeechApiKey, undefined);
-  } finally { close(); }
-});
-
 test("update progress/cancel, no silent install, defer and exact-version confirmation", async () => {
   const { element, qa, calls, close } = await mount("settings");
   try {
@@ -138,27 +145,20 @@ test("update progress/cancel, no silent install, defer and exact-version confirm
   } finally { close(); }
 });
 
-test("popup retains OCR after errors, speaks edits, marks stale bilingual output and hides safely", async () => {
-  const { element, qa, calls, close } = await mount("popup");
+test("popup retains OCR after errors, marks edited text and hides safely", async () => {
+  const { element, qa, calls, dom, close } = await mount("popup");
   try {
     const payload: TranslationEvent = { requestId: 1, status: "success", sourceKind: "ocr", result: { sourceText: "原文第一段。\n原文第二段。", translation: "First.\nSecond.", detectedLanguage: "chinese", targetLanguage: "english", provider: "QA", model: "test", cached: false } };
     qa.emit("translation-state", payload);
-    assert.equal(element("#read-both"), null);
-    assert.equal(element<HTMLButtonElement>("#read-translation").disabled, false);
+    assert.equal(dom.window.document.querySelector(".speaker-button, [data-read-side], #reading-status"), null, "nothing reads aloud");
     const editor = element<HTMLTextAreaElement>(".recognized-text"); editor.value = "这是用户修正后的文字。"; editor.dispatchEvent(new window.Event("input"));
-    assert.equal(element<HTMLButtonElement>("#read-translation").disabled, true);
+
     assert.equal(element("#retranslate-edits").hidden, false);
     assert.match(element("#badge").textContent || "", /修改/);
-    element("#read-source").click(); await settle();
-    assert.equal(calls.find(call => call.command === "synthesize_speech")?.args.text, editor.value);
-    assert.match(element("#reading-status").textContent || "", /missing voice/);
     qa.emit("translation-state", { requestId: 2, status: "loading", sourceText: "识别内容仍需保留", sourceKind: "ocr" });
     qa.emit("translation-state", { requestId: 2, status: "error", error: { code: "NETWORK_ERROR", message: "network" } });
     assert.equal(element<HTMLTextAreaElement>(".recognized-text").value, "识别内容仍需保留");
-    assert.equal(element<HTMLButtonElement>("#read-source").disabled, false);
-    assert.equal(element<HTMLButtonElement>("#read-translation").disabled, true);
     element("#close").click(); await settle(); assert.ok(calls.some(call => call.command === "hide_translation_window"));
-    assert.equal(element("#reading-status").hidden, true);
   } finally { close(); }
 });
 
@@ -290,17 +290,14 @@ test("settings record shortcuts from key presses and warn about clashes as they 
   } finally { close(); }
 });
 
-test("settings show unsaved changes per category, can discard them, and save review rules with everything else", async () => {
-  const { element, qa, calls, dom, close } = await mount("settings");
+test("settings show unsaved changes per category, can discard them, and save them with one button", async () => {
+  const { element, calls, dom, close } = await mount("settings");
   try {
-    const original = qa.invoke;
-    qa.invoke = async (command, args = {}) => command === "list_vocabulary" ? (calls.push({ command, args }), { entries: [], total: 0, due: 0, tests: 0, mastered: 0, now: 1, rules: { intervalHours: 4, dailyLimit: 20 } }) : original(command, args);
-    element("#discard").click(); await settle();   // reload with the rules available
     const save = element<HTMLButtonElement>("#save"), discard = element<HTMLButtonElement>("#discard");
     const tab = (id: string) => element(`[data-settings-tab="${id}"]`);
     assert.equal(save.disabled, true, "nothing to save yet");
     assert.equal(discard.hidden, true);
-    assert.equal(element("#save-learning"), null, "one Save button for every category");
+    assert.equal(dom.window.document.querySelectorAll("button[type=submit], #save").length, 1, "one Save button for every category");
 
     const model = element<HTMLInputElement>('[name="model"]'); model.value = "another-model"; model.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
     assert.equal(save.disabled, false);
@@ -310,10 +307,9 @@ test("settings show unsaved changes per category, can discard them, and save rev
     model.value = "qwen-turbo"; model.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
     assert.equal(save.disabled, true, "changing a value back is not a change");
 
-    const limit = element<HTMLInputElement>('[name="dailyLimit"]'); limit.value = "35"; limit.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
-    assert.equal(tab("learning").dataset.dirty, "true");
+    const language = element<HTMLSelectElement>('[name="ocrLanguage"]'); language.value = "english"; language.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    assert.equal(tab("ocr").dataset.dirty, "true");
     element<HTMLFormElement>("form").dispatchEvent(new dom.window.Event("submit", { cancelable: true })); await settle();
-    assert.deepEqual(calls.find(call => call.command === "set_vocabulary_rules")?.args, { rules: { intervalHours: 4, dailyLimit: 35 } });
     assert.ok(calls.some(call => call.command === "save_settings"));
     assert.equal(save.disabled, true, "saved state is the new baseline");
 
@@ -329,7 +325,7 @@ test("settings show the key saved for the address in the form and test cloud OCR
   try {
     const original = qa.invoke;
     qa.invoke = async (command, args = {}) => {
-      if (command === "get_key_status") { calls.push({ command, args }); return { apiKeyConfigured: args.baseUrl === "https://api.deepseek.com/v1", cloudOcrApiKeyConfigured: false, cloudSpeechApiKeyConfigured: false }; }
+      if (command === "get_key_status") { calls.push({ command, args }); return { apiKeyConfigured: args.baseUrl === "https://api.deepseek.com/v1", cloudOcrApiKeyConfigured: false }; }
       if (command === "test_cloud_ocr") { calls.push({ command, args }); return { elapsedMs: 420, recognized: true }; }
       return original(command, args);
     };
@@ -337,6 +333,7 @@ test("settings show the key saved for the address in the form and test cloud OCR
     const provider = element<HTMLSelectElement>('[name="provider"]'); provider.value = "DeepSeek"; provider.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
     await new Promise(resolve => setTimeout(resolve, 320)); await settle();
     assert.equal(calls.filter(call => call.command === "get_key_status").at(-1)?.args.baseUrl, "https://api.deepseek.com/v1");
+    assert.deepEqual(Object.keys(calls.filter(call => call.command === "get_key_status").at(-1)!.args).sort(), ["baseUrl", "cloudOcrBaseUrl"]);
     assert.match(element("#key-status").textContent || "", /已保存这个服务地址/);
     // Each preset fills in the address and a model that is current for that service.
     for (const [name, baseUrl, model] of [["Anthropic Claude", "https://api.anthropic.com/v1", "claude-haiku-5-5"], ["阿里云百炼", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash"]]) {
@@ -454,7 +451,7 @@ test("a long selection starts collapsed so the translation stays in view", async
     qa.emit("translation-state", result(long));
     const body = element(".original-text"), toggle = element("#toggle-source");
     assert.equal(body.dataset.collapsed, "true");
-    assert.equal(body.querySelectorAll(".read-segment").length, 6, "the text is all there for reading aloud and selecting");
+    assert.equal(body.querySelectorAll(".text-paragraph").length, 6, "the text is all there for selecting");
     toggle.click();
     assert.equal(body.dataset.collapsed, "false");
     assert.equal(toggle.getAttribute("aria-expanded"), "true");
@@ -473,8 +470,6 @@ test("popup names any language pair and can ask for another target for the text 
     qa.emit("translation-state", result(1, "japanese", "chinese"));
     assert.equal(element("#source").textContent, "划词翻译 · 日文 → 中文");
     assert.equal(target.disabled, false);
-    assert.equal(element<HTMLButtonElement>("#read-source").disabled, true, "there is no voice for Japanese");
-    assert.equal(element<HTMLButtonElement>("#read-translation").disabled, false);
     assert.deepEqual(Array.from(target.options).map(option => option.value), ["", "chinese", "english", "japanese", "korean", "french", "german", "spanish", "russian"]);
 
     const original = qa.invoke;
@@ -589,37 +584,7 @@ test("late retranslation cannot replace a newer retry or screenshot", async () =
   } finally { close(); }
 });
 
-test("voice plugin progress, cancellation, installed voices and uninstall preserve preferences", async () => {
-  const { element, qa, calls, close } = await mount("settings");
-  try {
-    const original = qa.invoke.bind(qa);
-    let finish: (state: unknown) => void = () => {};
-    qa.invoke = async (command, args = {}) => {
-      if (command === "install_speech_plugin") {
-        qa.emit("speech-plugin-progress", { installed: false, phase: "downloading", downloaded: 1234, downloadBytes: 171837079, version: "test", message: "" });
-        return new Promise(resolve => { finish = resolve; });
-      }
-      if (command === "list_speech_voices") return [{ id: "zh-test", name: "Test Chinese", language: "zh-CN" }, { id: "plugin:kokoro:0", name: "Maple", language: "en-US" }];
-      if (command === "uninstall_speech_plugin") { calls.push({ command, args }); return { installed: false, phase: "idle", downloaded: 0, downloadBytes: 171837079, version: "test", message: "已卸载" }; }
-      return original(command, args);
-    };
-    element("#toggle-speech-plugin").click(); await settle();
-    assert.equal(element<HTMLButtonElement>("#toggle-speech-plugin").disabled, true);
-    assert.equal(element<HTMLProgressElement>("#speech-plugin-progress").value, 1234);
-    element("#cancel-speech-plugin").click(); await settle();
-    assert.ok(calls.some(call => call.command === "cancel_speech_plugin_install"));
-    finish({ installed: true, phase: "ready", downloaded: 171837079, downloadBytes: 171837079, version: "test", message: "已安装" }); await settle();
-    assert.equal(element("#toggle-speech-plugin").textContent, "卸载音色插件");
-    assert.equal(element<HTMLSelectElement>('[name="englishVoice"]').value, "removed-voice");
-    assert.match(element('[name="englishVoice"]').textContent || "", /Maple/);
-    element("#toggle-speech-plugin").click(); await settle();
-    assert.ok(calls.some(call => call.command === "uninstall_speech_plugin"));
-    assert.equal(element<HTMLSelectElement>('[name="speechRate"]').value, "85");
-    assert.equal(element("#speech-plugin-progress").hidden, true);
-  } finally { close(); }
-});
-
-test("appearance saves independently of learning rules and invalid hidden fields reveal their category", async () => {
+test("appearance saves and an invalid hidden field reveals its category", async () => {
   const { element, calls, close } = await mount("settings");
   try {
     element('[data-settings-tab="general"]').click();
@@ -628,10 +593,8 @@ test("appearance saves independently of learning rules and invalid hidden fields
     assert.equal(document.documentElement.dataset.theme, "dark");
     assert.equal(document.documentElement.style.getPropertyValue("--popup-opacity"), "80%");
     assert.equal(element("#opacity-value").textContent, "20%");
-    element<HTMLInputElement>('[name="dailyLimit"]').value = "0"; // An unsaved learning draft must not block appearance.
     element<HTMLFormElement>("#settings-form").dispatchEvent(new window.Event("submit", { cancelable: true })); await settle();
     assert.deepEqual((calls.find(c => c.command === "save_settings")!.args.update as {appearance: unknown}).appearance, { theme: "dark", popupOpacity: 80 });
-    assert.equal(calls.some(c => c.command === "set_vocabulary_rules"), false);
     const model = element<HTMLInputElement>('[name="model"]'); model.value = "";
     element<HTMLFormElement>("#settings-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
     assert.equal(element("#settings-translation").hidden, false);
@@ -639,32 +602,29 @@ test("appearance saves independently of learning rules and invalid hidden fields
   } finally { close(); }
 });
 
-test("popup menu closes before window, preserves selections and leaves editable Ctrl+C alone", async () => {
+test("popup menu closes before window, offers no word collection and leaves editable Ctrl+C alone", async () => {
   const { element, qa, calls, dom, close } = await mount("popup");
   try {
     qa.emit("translation-state", { requestId: 1, status: "success", sourceKind: "ocr", result: { sourceText: "Stay curious.", translation: "保持好奇。", detectedLanguage: "english", targetLanguage: "chinese", provider: "QA", model: "fixture", cached: false } });
     element("#more").click(); assert.equal(element("#popup-menu").hidden, false);
+    assert.doesNotMatch(element("#popup-menu").textContent || "", /生词|收藏/);
     dom.window.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", cancelable: true })); await settle();
     assert.equal(element("#popup-menu").hidden, true);
     assert.equal(calls.some(c => c.command === "hide_translation_window"), false);
     const editor = element<HTMLTextAreaElement>(".recognized-text"); editor.focus(); editor.setSelectionRange(5,12);
     dom.window.document.dispatchEvent(new dom.window.Event("selectionchange"));
-    assert.match(element("#collect-selected").textContent || "", /curious/);
+    assert.equal(dom.window.document.querySelector("#collect-selected"), null);
     const copy = new dom.window.KeyboardEvent("keydown", { key: "c", ctrlKey: true, bubbles: true, cancelable: true }); editor.dispatchEvent(copy);
     assert.equal(copy.defaultPrevented, false); assert.equal(calls.some(c => c.command === "copy_translation"), false);
-    element("#collect-selected").click(); await settle();
-    assert.equal(element<HTMLInputElement>("#collect-word").value, "curious");
-    assert.equal(calls.some(c => c.command === "collect_vocabulary"), false);
   } finally { close(); }
 });
 
-test("history has independent speech, local popup opening and confirmed deletion", async () => {
-  const { element, calls, close } = await mount("history");
+test("history opens an entry in the popup locally and confirms deletion", async () => {
+  const { element, calls, dom, close } = await mount("history");
   try {
     assert.match(element("#history-detail").textContent || "", /Stay curious/);
-    element("#history-read-source").click(); await settle();
-    element("#history-read-translation").click(); await settle();
-    assert.deepEqual(calls.filter(c => c.command === "synthesize_speech").map(c => c.args.text), ["Stay curious.", "保持好奇。"]);
+    assert.equal(dom.window.document.querySelector(".speaker-button"), null, "nothing reads aloud");
+    assert.doesNotMatch(element(".history-maintenance").textContent || "", /生词本/);
     const actions = Array.from(element(".detail-more").querySelectorAll("button"));
     actions.find(b => b.textContent === "在悬浮窗打开")!.click(); await settle();
     assert.deepEqual(calls.find(c => c.command === "open_history_translation")!.args, { id: 1 });
@@ -730,18 +690,6 @@ test("clearing the history keeps favourites unless everything is asked for", asy
     element("#history-confirm-no").click(); await settle();
     assert.equal(calls.filter(call => call.command === "clear_translation_history").length, 1, "cancelling clears nothing");
     assert.equal(calls.some(call => call.command === "clear_translation_cache"), false);
-  } finally { close(); }
-});
-
-test("switching history during delayed speech preferences cancels stale audio", async () => {
-  const { element, qa, calls, close } = await mount("history");
-  try {
-    const original = qa.invoke.bind(qa); let finish: (value: unknown) => void = () => {};
-    qa.invoke = async (command, args = {}) => command === "get_speech_preferences" ? new Promise(resolve => { finish = resolve; }) : original(command, args);
-    element("#history-read-source").click(); await settle();
-    element(".history-row").click(); await settle(); finish({ ...defaultSpeech, provider: "offline" }); await settle();
-    assert.equal(calls.some(c => c.command === "synthesize_speech"), false);
-    assert.equal(element("#history-read-source").getAttribute("aria-pressed"), "false");
   } finally { close(); }
 });
 

@@ -1,10 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
-import type { AppError, Language, TranslationEvent, TranslationResult, SpeechPreferences } from "../types";
+import type { AppError, Language, TranslationEvent, TranslationResult } from "../types";
 import { directionLabel, languageNames, languages } from "../languages";
-import { prepareSpeech, unlockSpeechAudio } from "../speech/stream";
-import { Reader, browserAudio, splitSpeech, type ReadSide, type ReaderState } from "../speech/reader";
-import { mountCollector } from "../vocabulary/collect";
 import { icon } from "../ui/icons";
 import { appendResult, buildError, buildHeading, buildLoading, buildManualInput, buildSelectionSource } from "./view";
 import "./popup.css";
@@ -16,29 +13,18 @@ const el = <T extends HTMLElement>(selector: string) => root.querySelector<T>(se
 // separates the popup's own retranslations of the same request.
 let currentRequestId = 0;
 let localGeneration = 0;
-let readStart = 0;
 let currentSource = "";
 let currentTranslation = "";
 let currentSourceKind: "selection" | "ocr" = "selection";
-let translationStale = false;
 // What the content area shows: nothing yet, a request's state, or the manual input box.
 let lastEvent: TranslationEvent | undefined;
 let loading = false;
 let manualInputOpen = false;
-// Word collection follows the text selected inside the popup.
-let selectedWord = "";
-let selectionSource = "";
 let pinned = false;
 let shortcutLabel = "Alt + Q";
 // A language picked in the menu for the text on screen, instead of the usual direction.
 let targetOverride: Language | "" = "";
-// The languages of the result on screen. Reading aloud has voices for Chinese and English only.
-let sourceLanguage: Language | undefined;
-let translationLanguage: Language | undefined;
-const speakable = (language: Language | undefined) => !language || language === "chinese" || language === "english";
 let toastTimer = 0;
-let readingSide: ReadSide | undefined;
-const reader = new Reader(prepareSpeech, browserAudio, renderReading);
 
 export function mountPopup(): void {
   root.innerHTML = `<section class="popup-shell">
@@ -47,11 +33,9 @@ export function mountPopup(): void {
       <button id="pin" class="icon-button" type="button" aria-label="固定悬浮窗" aria-pressed="false" title="固定悬浮窗">${icon("pin")}</button>
       <button id="close" class="icon-button" type="button" aria-label="关闭">${icon("close")}</button></div></header>
     <div id="content" class="content idle"></div>
-    <p id="reading-status" class="reading-status" role="status" hidden></p>
     <p id="popup-toast" class="popup-toast" role="status" hidden></p>
     <footer class="actions">
       <button id="copy" class="text-button primary-button" type="button" disabled title="Ctrl+C">${icon("copy")}<span>复制译文</span></button>
-      <button id="collect-selected" class="text-button collect-context" type="button" hidden>收藏单词</button>
       <button id="more" class="text-button" type="button" aria-expanded="false" aria-controls="popup-menu" aria-haspopup="menu">${icon("more")}更多</button>
       <div id="popup-menu" class="popup-menu" role="menu" aria-label="更多操作" hidden>
         <button id="retranslate" role="menuitem" type="button" disabled>重新翻译 <small>Alt+R</small></button>
@@ -59,17 +43,10 @@ export function mountPopup(): void {
         <button id="manual-input" role="menuitem" type="button">手动输入翻译 <small>Alt+I</small></button>
         <label class="menu-select">译成<select id="target-language" disabled><option value="">自动</option></select></label>
         <button id="reselect" role="menuitem" type="button" hidden>重新框选截图</button>
-        <hr><button id="collect-batch" role="menuitem" type="button">选取生词 / 批量收藏</button>
-        <button id="open-book" role="menuitem" type="button">打开生词本</button>
         <hr><details><summary>模型与请求信息</summary><p id="meta">就绪</p></details>
       </div>
     </footer></section>`;
   renderIdle();
-
-  const collector = mountCollector(root, () => ({
-    source: selectionSource || [currentSource, currentTranslation].join("\n"),
-    translation: selectionSource === currentTranslation ? currentSource : currentTranslation,
-  }), true);
 
   el("#copy").addEventListener("click", () => void copyText(currentTranslation, "已复制译文"));
   el("#copy-source").addEventListener("click", () => { closeMenu(); void copyText(currentSource, "已复制原文"); });
@@ -94,8 +71,6 @@ export function mountPopup(): void {
 
   root.addEventListener("click", event => {
     const target = event.target as HTMLElement;
-    const read = target.closest<HTMLButtonElement>("[data-read-side]");
-    if (read) void startReading(read.dataset.readSide as ReadSide);
     const action = target.closest<HTMLElement>("[data-action]")?.dataset.action;
     if (action === "open-settings") void invoke("open_settings");
     else if (action === "retry") void retranslate();
@@ -130,40 +105,17 @@ export function mountPopup(): void {
     event.preventDefault();
   });
 
-  document.addEventListener("selectionchange", () => {
-    if (collector.dialog.open) return;
-    const active = document.activeElement;
-    if (active instanceof HTMLTextAreaElement && active.classList.contains("recognized-text")) {
-      selectedWord = active.value.slice(active.selectionStart, active.selectionEnd).trim();
-      selectionSource = currentSource;
-    } else {
-      const selection = window.getSelection();
-      const parent = selection?.anchorNode?.parentElement;
-      selectedWord = parent && root.contains(parent) ? selection!.toString().trim() : "";
-      selectionSource = parent?.closest(".translation") ? currentTranslation : currentSource;
-    }
-    refreshCollection();
-  });
-  el("#collect-selected").addEventListener("mousedown", event => event.preventDefault());
-  el("#collect-selected").addEventListener("click", () => void collector.open(selectedWord || currentSource.trim()).catch(() => {}));
-  el("#collect-batch").addEventListener("click", () => { closeMenu(); selectionSource = ""; void collector.open("", true).catch(() => {}); });
-  el("#open-book").addEventListener("click", () => { closeMenu(); void invoke("open_vocabulary"); });
-
-  void listen<string>("speech-stop", ({ payload }) => { if (payload !== "popup") stopReading(false); });
-  void listen("popup-hidden", () => { collector.close(); closeMenu(); stopReading(); });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) stopReading(); });
+  void listen("popup-hidden", () => closeMenu());
 
   window.addEventListener("keydown", event => {
     if (event.key === "Escape") {
-      if (collector.dialog.open) collector.close();
-      else if (!el("#popup-menu").hidden) { closeMenu(); el("#more").focus(); }
+      if (!el("#popup-menu").hidden) { closeMenu(); el("#more").focus(); }
       else if (manualInputOpen) closeManualInput();
       else void hide();
       event.preventDefault();
       return;
     }
     const target = event.target instanceof HTMLElement ? event.target : undefined;
-    if (collector.dialog.open) return;
     if (target?.id === "manual-text") {
       if (event.ctrlKey && event.key === "Enter") { event.preventDefault(); submitManualInput(); }
       return;
@@ -195,12 +147,7 @@ export function mountPopup(): void {
   void invoke<boolean>("get_popup_pinned").then(updatePin).catch(() => {});
   void listen<{ requestId: number; generation?: number; text: string }>("translation-delta", ({ payload }) => renderDelta(payload));
   void listen<TranslationEvent>("translation-state", ({ payload }) => {
-    if (payload.status === "loading" && payload.requestId >= currentRequestId) {
-      collector.close();
-      closeMenu();
-      selectedWord = "";
-      selectionSource = "";
-    }
+    if (payload.status === "loading" && payload.requestId >= currentRequestId) closeMenu();
     render(payload);
   }).then(() => emit("popup-ready"));
 }
@@ -227,20 +174,11 @@ function renderIdle(): void {
   content.append(hint, manual);
 }
 
-function refreshCollection(): void {
-  const word = selectedWord || currentSource.trim();
-  const valid = word.length <= 48 && /^[A-Za-z]+(?:['’-][A-Za-z]+)*$/.test(word);
-  const button = el("#collect-selected");
-  button.hidden = !valid;
-  button.textContent = valid ? `收藏 ${word}` : "收藏单词";
-  button.title = button.textContent;
-}
-
 // The recognised text of a screenshot can be corrected and translated again.
 function buildOcrSource(): HTMLElement {
   const section = document.createElement("section");
   section.className = "source-section";
-  section.append(buildHeading("原文 · 识别文字可编辑", "朗读原文", "read-source", "source"));
+  section.append(buildHeading("原文 · 识别文字可编辑"));
   const editor = document.createElement("textarea");
   editor.className = "recognized-text";
   editor.value = currentSource;
@@ -254,9 +192,7 @@ function buildOcrSource(): HTMLElement {
   retry.hidden = true;
   retry.addEventListener("click", () => void retranslate());
   editor.addEventListener("input", () => {
-    stopReading();
     currentSource = editor.value;
-    translationStale = true;
     el("#badge").textContent = "原文已修改";
     el("#badge").hidden = false;
     const empty = !currentSource.trim();
@@ -264,8 +200,6 @@ function buildOcrSource(): HTMLElement {
     el<HTMLButtonElement>("#retranslate").disabled = empty;
     retry.hidden = false;
     retry.disabled = empty;
-    refreshReadingButtons();
-    refreshCollection();
   });
   section.append(editor, retry);
   return section;
@@ -274,8 +208,6 @@ function buildOcrSource(): HTMLElement {
 function render(event: TranslationEvent): void {
   if (event.requestId < currentRequestId) return;
   if (event.requestId > currentRequestId) {
-    selectedWord = "";
-    selectionSource = "";
     // A language chosen for the previous text does not carry over to the next one.
     targetOverride = "";
     el<HTMLSelectElement>("#target-language").value = "";
@@ -287,21 +219,15 @@ function render(event: TranslationEvent): void {
   lastEvent = event;
   manualInputOpen = false;
   loading = event.status === "loading";
-  stopReading();
   if (event.status === "loading") {
     localGeneration++;
-    translationStale = false;
     currentSourceKind = event.sourceKind || "selection";
     currentSource = event.sourceText || "";
     currentTranslation = "";
-    sourceLanguage = translationLanguage = undefined;
   } else if (event.result) {
     currentSourceKind = event.sourceKind || currentSourceKind;
     currentSource = event.result.sourceText;
     currentTranslation = event.result.translation;
-    sourceLanguage = event.result.detectedLanguage;
-    translationLanguage = event.result.targetLanguage;
-    translationStale = false;
   } else if (event.status === "error") {
     currentTranslation = "";
   }
@@ -312,7 +238,7 @@ function render(event: TranslationEvent): void {
   const direction = event.result ? ` · ${directionLabel(event.result.detectedLanguage, event.result.targetLanguage)}` : "";
   el("#source").textContent = `${currentSourceKind === "ocr" ? "截图翻译 · OCR" : "划词翻译"}${direction}`;
   if (currentSource) content.append(currentSourceKind === "ocr" ? buildOcrSource() : buildSelectionSource(currentSource));
-  content.append(buildHeading("译文", "朗读译文", "read-translation", "translation"));
+  content.append(buildHeading("译文"));
   if (event.status === "error") content.append(buildError(event.error, !!currentSource.trim(), shortcutLabel));
   else if (event.status === "loading") content.append(buildLoading(currentSourceKind === "ocr" && !currentSource ? "正在识别图片文字…" : "正在翻译…"));
   else if (event.result) appendResult(content, event.result);
@@ -325,8 +251,6 @@ function render(event: TranslationEvent): void {
   el("#meta").textContent = event.result ? `${event.result.provider} · ${event.result.model}` : event.error?.code || "正在请求服务";
   el("#badge").textContent = event.result?.cached ? "缓存" : "";
   el("#badge").hidden = !event.result?.cached;
-  refreshReadingButtons();
-  refreshCollection();
 }
 
 // Stops whatever is in progress and returns to the idle view. The backend hands back the
@@ -347,7 +271,6 @@ async function cancelRequest(): Promise<void> {
   el<HTMLSelectElement>("#target-language").disabled = true;
   el("#badge").hidden = true;
   renderIdle();
-  refreshCollection();
 }
 
 // Text that has arrived so far while the translation is still being written. It replaces
@@ -406,7 +329,6 @@ async function retranslate(): Promise<void> {
 }
 
 function openManualInput(): void {
-  stopReading();
   manualInputOpen = true;
   const content = el("#content");
   content.className = "content";
@@ -448,73 +370,6 @@ function normalizeError(error: unknown): AppError {
 }
 
 async function hide(): Promise<void> {
-  stopReading();
   closeMenu();
   await invoke("hide_translation_window");
-}
-
-function refreshReadingButtons(): void {
-  const unsupported = "暂不支持朗读这种语言";
-  const source = root.querySelector<HTMLButtonElement>("#read-source");
-  if (source) {
-    source.disabled = !currentSource.trim() || !speakable(sourceLanguage);
-    if (!speakable(sourceLanguage)) source.title = unsupported;
-  }
-  const translation = root.querySelector<HTMLButtonElement>("#read-translation");
-  if (translation) {
-    translation.disabled = !currentTranslation.trim() || translationStale || !speakable(translationLanguage);
-    if (!speakable(translationLanguage)) translation.title = unsupported;
-  }
-}
-
-function stopReading(backend = true): void {
-  readStart++;
-  readingSide = undefined;
-  reader.stop();
-  if (backend) void invoke("stop_speech").catch(() => {});
-}
-
-async function startReading(side: ReadSide): Promise<void> {
-  unlockSpeechAudio();
-  const toggleOff = readingSide === side;
-  stopReading();
-  if (toggleOff) return;
-  readingSide = side;
-  const start = readStart;
-  renderReading({ status: "loading" });
-  try {
-    await invoke("stop_speech");
-    const preferences = await invoke<SpeechPreferences>("get_speech_preferences");
-    if (start !== readStart) return;
-    await reader.read(splitSpeech(side === "source" ? currentSource : currentTranslation, side), preferences);
-    if (start === readStart) readingSide = undefined;
-  } catch (error) {
-    if (start === readStart) renderReading({ status: "error", message: normalizeError(error).message });
-  }
-}
-
-function renderReading(state: ReaderState): void {
-  const status = root.querySelector<HTMLElement>("#reading-status");
-  if (!status) return;
-  status.hidden = state.status === "idle";
-  status.dataset.error = String(state.status === "error");
-  status.textContent = state.status === "error"
-    ? state.message || "朗读失败"
-    : `${state.status === "loading" ? "正在准备朗读…" : "正在朗读"}${state.total ? ` · ${state.position}/${state.total}` : ""}`;
-  const active = state.status !== "idle" && state.status !== "error";
-  root.querySelectorAll<HTMLButtonElement>("[data-read-side]").forEach(button => {
-    const mine = button.dataset.readSide === readingSide;
-    button.setAttribute("aria-pressed", String(active && mine));
-    button.setAttribute("aria-busy", String(state.status === "loading" && mine));
-  });
-  root.querySelectorAll(".reading-active").forEach(element => element.classList.remove("reading-active"));
-  if (state.segment) {
-    const segment = root.querySelector<HTMLElement>(`[data-side="${state.segment.side}"][data-index="${state.segment.index}"]`);
-    segment?.classList.add("reading-active");
-    segment?.scrollIntoView({ block: "nearest" });
-  }
-  if (state.status === "error") {
-    readingSide = undefined;
-    void invoke("stop_speech").catch(() => {});
-  }
 }

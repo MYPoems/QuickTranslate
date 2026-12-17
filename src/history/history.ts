@@ -2,7 +2,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AppError, HistoryEntry } from "../types";
-import { SpeechControls } from "../speech/controls";
 import "./history.css";
 
 /** How many entries the backend returns per request. A full page means there may be more. */
@@ -18,7 +17,6 @@ let selectedId: number | undefined;
 let hasMore = false;
 let loadingMore = false;
 let mutating = false;
-const speech = new SpeechControls("history", (message, error) => setStatus(message, error));
 
 const text = (tag: string, value: string, className = "") => {
   const node = document.createElement(tag);
@@ -43,7 +41,7 @@ export function mountHistory(): void {
       <label class="favorite-filter"><input id="favorite-only" type="checkbox" />只看收藏</label>
       <div id="history-list" class="history-list" aria-label="历史记录"></div>
       <details class="history-maintenance"><summary>数据管理</summary>
-        <p>保留最近 5000 条，收藏不计入也不会被清理。清空历史会一并清空翻译缓存，不影响生词本。</p>
+        <p>保留最近 5000 条，收藏不计入也不会被清理。清空历史会一并清空翻译缓存。</p>
         <button id="clear-history" class="danger-text" type="button">清空历史（保留收藏）…</button>
         <button id="clear-history-all" class="danger-text" type="button">清空全部历史…</button>
       </details>
@@ -54,7 +52,6 @@ export function mountHistory(): void {
   el<HTMLInputElement>("#history-search").addEventListener("input", () => {
     revision++;
     window.clearTimeout(searchTimer);
-    speech.stop();
     searchTimer = window.setTimeout(() => void loadHistory(), 180);
   });
   el("#favorite-only").addEventListener("change", () => void loadHistory());
@@ -84,7 +81,7 @@ export function mountHistory(): void {
     else if (event.key === "Delete") { event.preventDefault(); void deleteEntry(entry); }
   });
 
-  void listen("history-hidden", () => { speech.stop(); el<HTMLDialogElement>("#history-confirm").close(); });
+  void listen("history-hidden", () => el<HTMLDialogElement>("#history-confirm").close());
   void getCurrentWindow().onFocusChanged(({ payload }) => { if (payload && !mutating) void loadHistory(); });
   void loadHistory();
 }
@@ -203,7 +200,6 @@ function select(id: number, focus = false): void {
 }
 
 function renderDetail(): void {
-  speech.stop();
   const detail = el("#history-detail");
   detail.replaceChildren();
   const entry = entries.find(value => value.id === selectedId);
@@ -215,7 +211,7 @@ function renderDetail(): void {
   for (const [label, value, side] of [["原文", entry.sourceText, "source"], ["译文", entry.translation, "translation"]]) {
     const section = text("section", "", `history-${side}`);
     const heading = text("div", "", "section-heading");
-    heading.append(text("h2", label), speech.button(`朗读${label}`, value, `history-read-${side}`));
+    heading.append(text("h2", label));
     section.append(heading, text("p", value, "history-text"));
     content.append(section);
   }
@@ -232,7 +228,6 @@ function renderDetail(): void {
     text("summary", "更多"),
     button("复制原文", () => void copyText(entry.sourceText)),
     button("在悬浮窗打开", () => void mutate(async () => {
-      speech.stop();
       await invoke("open_history_translation", { id: entry.id });
     })),
     button("删除记录…", () => void deleteEntry(entry), "danger-text"),
@@ -249,8 +244,7 @@ function toggleFavorite(entry: HistoryEntry): Promise<void> {
 
 function deleteEntry(entry: HistoryEntry): Promise<void> {
   return mutate(async () => {
-    if (!await confirmAction("永久删除这条翻译记录及其缓存？生词本不受影响。")) return;
-    speech.stop();
+    if (!await confirmAction("永久删除这条翻译记录及其缓存？")) return;
     await invoke("delete_history_entry", { id: entry.id });
     selectedId = undefined;
   });
@@ -259,10 +253,9 @@ function deleteEntry(entry: HistoryEntry): Promise<void> {
 function clearHistory(keepFavorites: boolean): Promise<void> {
   return mutate(async () => {
     const question = keepFavorites
-      ? "确定清空翻译历史吗？已收藏的条目会保留，翻译缓存会一并清空。此操作不可撤销，生词本不受影响。"
-      : "确定清空全部翻译历史吗？已收藏的条目也会删除，翻译缓存会一并清空。此操作不可撤销，生词本不受影响。";
+      ? "确定清空翻译历史吗？已收藏的条目会保留，翻译缓存会一并清空。此操作不可撤销。"
+      : "确定清空全部翻译历史吗？已收藏的条目也会删除，翻译缓存会一并清空。此操作不可撤销。";
     if (!await confirmAction(question)) return;
-    speech.stop();
     await invoke("clear_translation_history", { keepFavorites });
     selectedId = undefined;
   });

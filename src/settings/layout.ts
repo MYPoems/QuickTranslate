@@ -1,10 +1,9 @@
-import { invoke } from "@tauri-apps/api/core";
 import { applyAppearance, normalizeAppearance } from "../appearance";
-import type { AppearancePreferences, VocabularyRules, VocabularyView } from "../types";
+import type { AppearancePreferences } from "../types";
 
 const groups = [
-  ["translation", "翻译服务"], ["ocr", "截图与 OCR"], ["speech", "朗读"],
-  ["learning", "学习"], ["general", "通用"], ["maintenance", "更新与数据"],
+  ["translation", "翻译服务"], ["ocr", "截图与 OCR"],
+  ["general", "通用"], ["maintenance", "更新与数据"],
 ] as const;
 
 /** Rearranges the flat settings form into a tab list on the left and one panel per category. */
@@ -79,9 +78,7 @@ export function organizeSettings(root: HTMLElement, form: HTMLFormElement): void
   const globalShortcut = form.querySelector('[name="globalShortcut"]')!.closest(".shortcut-field")!;
   const ocrShortcut = form.querySelector('[name="ocrShortcut"]')!.closest(".shortcut-field")!;
   panelMap.get("ocr")!.append(ocrShortcut);
-  move(".ocr-card:not(.speech-card):not(.translation-card)", "ocr");
-  move(".speech-card", "speech");
-  form.querySelector('[name="bilingual"]')?.closest("label")?.remove();
+  move(".ocr-card:not(.translation-card)", "ocr");
   const appearance = document.createElement("section");
   appearance.className = "appearance-card";
   appearance.innerHTML = `<h3>外观</h3><label>主题<select name="appearanceTheme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色 · Memo 配色</option></select></label>
@@ -91,11 +88,6 @@ export function organizeSettings(root: HTMLElement, form: HTMLFormElement): void
     <div class="appearance-preview"><div class="appearance-sample"><p class="sample-label">原文</p><p>Stay curious. Keep learning.</p><p class="sample-label">译文</p><p>保持好奇，持续学习。</p></div></div>`;
   panelMap.get("general")!.append(appearance, globalShortcut);
   move(".preference-card", "general");
-  panelMap.get("learning")!.insertAdjacentHTML("beforeend", `<p class="settings-note">首次学习不计复习次数；三次有效复习后，间隔到期再进行小测试。通过后归档至已掌握，不自动永久删除。</p>
-    <label>最短复习间隔（小时）<input name="intervalHours" type="number" min="4" max="168" value="4" required disabled></label>
-    <label>每日复习上限<input name="dailyLimit" type="number" min="1" max="100" value="20" required disabled></label>
-    <p class="settings-note">降低间隔不会提前解锁已有计划；延长间隔会延后尚未到期的计划。</p>
-    <p id="learning-status" class="settings-note" role="status">正在读取复习规则…</p>`);
   for (const selector of [".maintenance-card", ".diagnostics-card", ".backup-card"]) {
     for (const element of Array.from(form.querySelectorAll<HTMLElement>(selector))) panelMap.get("maintenance")!.append(element);
   }
@@ -137,44 +129,4 @@ export function loadAppearance(form: HTMLFormElement, value?: AppearancePreferen
   (form.elements.namedItem("popupTransparency") as HTMLInputElement).value = String(100 - appearance.popupOpacity);
   form.querySelector("#opacity-value")!.textContent = `${100 - appearance.popupOpacity}%`;
   applyAppearance(appearance);
-}
-
-const learningInputs = (form: HTMLFormElement) => [
-  form.elements.namedItem("intervalHours") as HTMLInputElement,
-  form.elements.namedItem("dailyLimit") as HTMLInputElement,
-];
-
-/**
- * Reads the review rules into the form. They live with the vocabulary, not in the settings
- * file, so they load separately; until they have, the two fields stay disabled and the rules
- * are left out of saving.
- */
-export async function loadLearningRules(form: HTMLFormElement): Promise<VocabularyRules | undefined> {
-  const [interval, daily] = learningInputs(form);
-  const status = form.querySelector<HTMLElement>("#learning-status")!;
-  try {
-    const view = await invoke<VocabularyView>("list_vocabulary", { query: "", filter: "learning", offset: 0 });
-    if (!view?.rules) throw new Error("复习规则暂时无法读取");
-    interval.value = String(view.rules.intervalHours);
-    daily.value = String(view.rules.dailyLimit);
-    interval.disabled = daily.disabled = false;
-    status.textContent = "";
-    return view.rules;
-  } catch (error) {
-    interval.disabled = daily.disabled = true;
-    status.textContent = `复习规则暂时无法读取：${String((error as { message?: string })?.message || error)}`;
-    return undefined;
-  }
-}
-
-/** The review rules in the form, or `undefined` while they are not loaded. */
-export function learningRulesFromForm(form: HTMLFormElement): VocabularyRules | undefined {
-  const [interval, daily] = learningInputs(form);
-  if (interval.disabled) return undefined;
-  return { intervalHours: Number(interval.value), dailyLimit: Number(daily.value) };
-}
-
-/** The first review-rule field with a value outside its range, if any. */
-export function invalidLearningField(form: HTMLFormElement): HTMLInputElement | undefined {
-  return learningInputs(form).find(input => !input.disabled && !input.validity.valid);
 }

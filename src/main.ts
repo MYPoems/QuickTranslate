@@ -8,10 +8,7 @@ const label = currentWindow.label;
 async function mountWindow(): Promise<void> {
   if (label !== "ocr") await initializeAppearance();
 
-  if (label === "vocabulary") {
-    document.body.classList.add("vocabulary-window");
-    void import("./vocabulary/vocabulary").then(({ mountVocabulary }) => mountVocabulary());
-  } else if (label === "settings") {
+  if (label === "settings") {
     document.body.classList.add("settings-window");
     void import("./settings/settings").then(({ mountSettings }) => mountSettings());
   } else if (label === "history") {

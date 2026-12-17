@@ -18,26 +18,7 @@ pub fn should_hide_popup_on_blur(window: &Window) -> bool {
         .and_then(|handle| platform::window_is_foreground(handle.0 as isize));
     #[cfg(not(windows))]
     let foreground = window.is_focused().ok();
-    crate::popup_focus::should_hide_on_blur(
-        state.popup_pinned(),
-        state.vocabulary_collection_open.load(Ordering::Relaxed),
-        foreground,
-    )
-}
-
-pub fn show_vocabulary(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("vocabulary") {
-        let _ = window.show();
-        let _ = window.set_focus();
-        return;
-    }
-    let _ = WebviewWindowBuilder::new(app, "vocabulary", WebviewUrl::App("index.html".into()))
-        .title("QuickTranslate 生词本")
-        .inner_size(860.0, 640.0)
-        .min_inner_size(620.0, 500.0)
-        .resizable(true)
-        .center()
-        .build();
+    crate::popup_focus::should_hide_on_blur(state.popup_pinned(), foreground)
 }
 
 pub fn show_popup(app: &AppHandle) {

@@ -13,24 +13,6 @@ mod providers;
 #[cfg(all(debug_assertions, not(test)))]
 mod qa;
 mod security;
-mod speech;
-mod speech_cache;
-mod speech_cloud;
-mod speech_plugin;
-#[cfg(windows)]
-mod speech_worker;
-mod vocabulary;
-mod vocabulary_model;
-
-#[cfg(windows)]
-pub fn run_speech_worker() {
-    let args: Vec<_> = std::env::args_os().collect();
-    if args.len() != 4 {
-        return;
-    }
-    let threads = args[3].to_string_lossy().parse().unwrap_or(4);
-    let _ = speech_worker::run(std::path::Path::new(&args[2]), threads);
-}
 mod storage;
 mod translation;
 #[cfg(not(test))]
@@ -102,29 +84,15 @@ pub fn run() {
             if commands::settings::needs_onboarding(app.handle()) {
                 window::show_settings(app.handle());
             }
-            if std::env::args().any(|arg| arg == "--vocabulary") {
-                window::show_vocabulary(app.handle());
-            }
             Ok(())
         })
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. }
-                if matches!(
-                    window.label(),
-                    "popup" | "settings" | "history" | "ocr" | "vocabulary"
-                ) =>
+                if matches!(window.label(), "popup" | "settings" | "history" | "ocr") =>
             {
                 api.prevent_close();
                 if window.label() == "popup" {
-                    window
-                        .app_handle()
-                        .state::<AppState>()
-                        .vocabulary_collection_open
-                        .store(false, std::sync::atomic::Ordering::Relaxed);
                     let _ = window.emit("popup-hidden", ());
-                }
-                if window.label() == "vocabulary" {
-                    let _ = window.emit("vocabulary-hidden", ());
                 }
                 if window.label() == "history" {
                     let _ = window.emit("history-hidden", ());
@@ -163,32 +131,6 @@ pub fn run() {
             commands::settings::get_onboarding,
             commands::settings::complete_onboarding,
             commands::ocr::test_cloud_ocr,
-            commands::vocabulary::set_vocabulary_collection_open,
-            commands::vocabulary::open_vocabulary,
-            commands::vocabulary::list_vocabulary,
-            commands::vocabulary::get_vocabulary_entry,
-            commands::vocabulary::collect_vocabulary,
-            commands::vocabulary::generate_vocabulary,
-            commands::vocabulary::review_vocabulary,
-            commands::vocabulary::save_vocabulary_card,
-            commands::vocabulary::adopt_vocabulary_lemma,
-            commands::vocabulary::begin_vocabulary_quiz,
-            commands::vocabulary::submit_vocabulary_quiz,
-            commands::vocabulary::abandon_vocabulary_quiz,
-            commands::vocabulary::delete_vocabulary,
-            commands::vocabulary::set_vocabulary_rules,
-            commands::vocabulary::export_vocabulary,
-            commands::vocabulary::import_vocabulary,
-            commands::speech::list_speech_voices,
-            commands::speech::get_speech_preferences,
-            commands::speech::stream_cloud_speech,
-            commands::speech::test_cloud_speech,
-            commands::speech::synthesize_speech,
-            commands::speech::stop_speech,
-            commands::speech::get_speech_plugin_status,
-            commands::speech::install_speech_plugin,
-            commands::speech::cancel_speech_plugin_install,
-            commands::speech::uninstall_speech_plugin,
             commands::translation::translate_selected_text,
             commands::translation::translate_text,
             commands::translation::retranslate_text,

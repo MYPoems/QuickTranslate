@@ -62,7 +62,16 @@ pub async fn recognize_ocr_region(
     let scale = window
         .scale_factor()
         .map_err(|error| AppError::Ocr(error.to_string()))?;
+    // The overlay must be off the screen before the screen is captured, or what it draws is
+    // captured too (the selection's size label was read and translated). The overlay clears
+    // itself first; here the window is hidden and given time to leave the screen.
     let _ = window.hide();
+    for _ in 0..30 {
+        if !window.is_visible().unwrap_or(false) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     tokio::time::sleep(Duration::from_millis(90)).await;
 
     let x = position.x.saturating_add((region.x * scale).round() as i32);
@@ -202,7 +211,7 @@ pub async fn test_cloud_ocr(
         ));
     }
     let state = app.state::<AppState>();
-    let [_, cloud_ocr, _] = crate::commands::settings::key_changes(&update);
+    let [_, cloud_ocr] = crate::commands::settings::key_changes(&update);
     let api_key = cloud_ocr
         .effective(state.secrets.as_ref(), &settings.cloud_ocr_base_url)?
         .ok_or_else(|| {

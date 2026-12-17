@@ -6,10 +6,10 @@
 
 - **产品**：面向 Windows 11 x64 的轻量翻译工具（以中英文为主，源码已支持日、韩、法、德、西、俄），系统托盘常驻。默认 `Alt+Q` 划词翻译，`Alt+W` 框选 OCR；可自定义两组快捷键。应用本地管理设置、历史和 OCR 插件，翻译仍取决于配置的模型服务；“本地应用”不意味着默认所有推理都离线。
 - **技术栈**：Tauri 2 + Rust/Tokio、Vanilla TypeScript + Vite + 原生 CSS、SQLite（rusqlite bundled）、Windows WebView2、Windows Credential Manager。保持小、快、事件驱动；不要为小修复引入前端框架、长期轮询、全局键盘钩子或常驻服务。
-- **版本锚点**：`main` 上最新的发布是 `v1.7.2`，标签打在 `release/v1.7.2`（PR #11）的合并提交上；`v1.7.1` 的标签在 PR #6 的合并提交上，`v1.7.0` 在 `c7c8851`。PR #1–#11 都已合并，对应的远端分支未删除，可以清理。远端是 [MYPoems/QuickTranslate](https://github.com/MYPoems/QuickTranslate)。接手时重新运行 `git status --short --branch`、`git log -5 --oneline`、`git tag --points-at HEAD`；不要假设本地 `main` 同步，也不要覆盖工作区已有改动。
-- **正式版**：[v1.7.2 Release](https://github.com/MYPoems/QuickTranslate/releases/tag/v1.7.2)（2026-11-16 发布）：云端 OCR 的像素参数、从悬浮窗打开的窗口是空白、403 被说成 Key 无效、Claude 不可用这四处修复，对阿里云百炼关闭默认的“深度思考”，新图标，见 [v1.7.2 发布说明](docs/releases/v1.7.2.md)。这一版是**先装到本机用真实服务验收、通过后才发布**的，见 [v1.7.2 本机安装验收](docs/V1.7.2-LOCAL-INSTALL.md)；以后发版也按这个顺序。此前：[v1.7.1](https://github.com/MYPoems/QuickTranslate/releases/tag/v1.7.1)（2026-11-13）修了启动后首次打开截图遮罩一闪就关；[v1.7.0](https://github.com/MYPoems/QuickTranslate/releases/tag/v1.7.0)（同日）一次性发布了迭代计划里原定分四版的内容。这两版都是发布后才在本机验收的，各有验收记录，发布说明、Release 页面和 `latest.json` 里的说明在验收后更新过。写本文时本机安装的是 1.7.2。
-- **未发布的改动**：见 `CHANGELOG.md` 的 Unreleased。2026-12-16 用户要求删除朗读和生词本两个功能，并修复框选截图时把选区的像素尺寸（如“612 × 180”）一起识别并翻译的问题；源码、测试和文档已改，还没有构建安装包，也没有在安装版上验收。v1.7.2 安装包里仍有这两个功能。
-- **优先待办**：没有已知的未修复问题。还没有验收过的部分：框选屏幕区域做真实的 OCR 识别（只做过连接测试）、Claude（没有 Key，规则只有测试覆盖）、悬浮窗的拖动缩放和点击外部收起、应用内更新路径、遮罩在 Win 键 / Alt+Tab / 锁屏下的表现。用户的免费额度会陆续到期（`qwen3.8-flash` 约 2026-11-24，`qwen4-max` 约 2027-02-14，按上架日期推算），到期后服务会拒绝请求，届时先看 README 的“选哪个模型”一节并重新查服务商的现行列表。
+- **版本锚点**：`main` 上最新的发布是 `v1.8.0`，标签打在 `release/v1.8.0`（PR #14）的合并提交上；`v1.7.2` 的标签在 PR #11 的合并提交上，`v1.7.1` 在 PR #6 的合并提交上，`v1.7.0` 在 `c7c8851`。PR #1–#14 都已合并，对应的远端分支未删除，可以清理。远端是 [MYPoems/QuickTranslate](https://github.com/MYPoems/QuickTranslate)。接手时重新运行 `git status --short --branch`、`git log -5 --oneline`、`git tag --points-at HEAD`；不要假设本地 `main` 同步，也不要覆盖工作区已有改动。
+- **正式版**：[v1.8.0 Release](https://github.com/MYPoems/QuickTranslate/releases/tag/v1.8.0)（2026-12-16 发布）：按用户要求删除朗读和生词本，修复框选截图时把选区的像素尺寸一起识别并翻译，见 [v1.8.0 发布说明](docs/releases/v1.8.0.md) 和 [v1.8.0 本机安装验收](docs/V1.8.0-LOCAL-INSTALL.md)；同样是先在本机用真实服务验收、通过后才发布。上一版 [v1.7.2](https://github.com/MYPoems/QuickTranslate/releases/tag/v1.7.2)（2026-11-16 发布）：云端 OCR 的像素参数、从悬浮窗打开的窗口是空白、403 被说成 Key 无效、Claude 不可用这四处修复，对阿里云百炼关闭默认的“深度思考”，新图标，见 [v1.7.2 发布说明](docs/releases/v1.7.2.md)。这一版是**先装到本机用真实服务验收、通过后才发布**的，见 [v1.7.2 本机安装验收](docs/V1.7.2-LOCAL-INSTALL.md)；以后发版也按这个顺序。此前：[v1.7.1](https://github.com/MYPoems/QuickTranslate/releases/tag/v1.7.1)（2026-11-13）修了启动后首次打开截图遮罩一闪就关；[v1.7.0](https://github.com/MYPoems/QuickTranslate/releases/tag/v1.7.0)（同日）一次性发布了迭代计划里原定分四版的内容。这两版都是发布后才在本机验收的，各有验收记录，发布说明、Release 页面和 `latest.json` 里的说明在验收后更新过。写本文时本机安装的是 1.8.0。
+- **未发布的改动**：没有，`main` 与 v1.8.0 的源码一致（之后如有新提交，见 `CHANGELOG.md` 的 Unreleased）。
+- **优先待办**：没有已知的未修复问题。还没有验收过的部分：Claude（没有 Key，规则只有测试覆盖）、悬浮窗的拖动缩放和点击外部收起、应用内更新路径、遮罩在 Win 键 / Alt+Tab / 锁屏下的表现。2026-12-16 用户已把翻译和云端 OCR 都换成 DeepSeek 的 `deepseek-flash`，v1.8.0 的验收就是在这个配置上做的（真实 `Alt+W` 框选识别也通过）；百炼免费额度的到期时间（`qwen3.8-flash` 约 2026-11-24，`qwen4-max` 约 2027-02-14）仍记在 README 的“选哪个模型”一节，换模型前重新查服务商的现行列表。
 - **历史问题**：Word/Excel 划词“未检测到选中文字”的根因与修复见第 6 节，已随 1.7.0 发布，并在安装后的 1.7.0 上用真实 `Alt+Q` 在记事本、Word、Excel 里验证通过。
 - **操作授权**：分析请求先诊断；明确要求修复才改源码。改源码、构建、替换本机安装、推送、公开 Release 是不同操作，按当前用户授权执行。不要把过去授权当成持续授权。现有用户数据、凭据和未提交改动都要保留。
 
@@ -49,9 +49,9 @@
 - **Windows OCR** 是内置离线方案，依赖 Windows 语言包，有自动 / 简中 / 英文模式，对小字使用增强与候选比较。**PP-OCRv6 Small** 是约 29.8 MiB 的可选本地插件，用户一键安装；下载核对固定来源、大小和 SHA-256，由前端 WASM 推理。禁止自动下载、静默更换引擎或为离线模式上传截图。离线 OCR 只保证识别图像不上传，后续翻译仍使用配置的 Provider。
 - OCR 悬浮窗同时显示识别原文和译文；原文可编辑并重译，菜单里可“重新框选”。识别、重译、取消及迟到结果要保持请求一致性。
 
-### 朗读与生词本：已删除（未发布）
+### 朗读与生词本：已删除（v1.8.0）
 
-- 2026-12-16 按用户要求从源码里删除：悬浮窗和历史的朗读按钮、设置里的“朗读”“学习”分类、云端流式朗读、离线音色与 Kokoro 插件、语音工作进程，以及生词本窗口、收藏单词、词卡生成和复习。对应的命令、权限、依赖和测试一起删了。v1.7.2 及更早的安装包仍有这两个功能，历史文档（QA、发布说明、验收记录）按当时的状态保留。
+- 2026-12-16 按用户要求删除，随 v1.8.0 发布：悬浮窗和历史的朗读按钮、设置里的“朗读”“学习”分类、云端流式朗读、离线音色与 Kokoro 插件、语音工作进程，以及生词本窗口、收藏单词、词卡生成和复习。对应的命令、权限、依赖和测试一起删了。v1.7.2 及更早的安装包仍有这两个功能，历史文档（QA、发布说明、验收记录）按当时的状态保留。
 - 旧数据不删除也不再读取：`vocabulary.sqlite3`、凭据管理器里的 `cloud-speech-api-key*` 条目、`speech-plugins/` 目录。`settings.json` 里旧的 `speech` 块读取时忽略（设置没有 `deny_unknown_fields`），保存时不再写出，`config/settings.rs` 有对应测试。要恢复这两个功能，从 `v1.7.2` 标签取回代码，不要只还原其中一部分。
 ### 悬浮窗体验
 
@@ -128,6 +128,8 @@ try {
 
 ## 7. 本机替换、回滚、正式发布
 
+**v1.8.0 的发布物**：`QuickTranslate_1.8.0_x64-setup.exe`，19,122,637 字节，SHA-256 `0AB79D7049F35FEBD62C6E3324223A2837127430E389D5E8C3184D3509E28BF3`。Release 同时含 `.exe.sig`、`SHA256SUMS.txt`、`latest.json`。这些是该版固定值，不得用于核对未来新构建。这个包发布前已在本机从 1.7.2 覆盖安装，并用真实服务（DeepSeek）验收：历史、设置、尺寸和旧生词本数据库安装前后一致，真实 `Alt+Q`、真实 `Alt+W` 框选识别通过且没有像素尺寸。GNU 链接器在构建时提示“.rsrc merge failure: multiple non-default manifests”，不影响结果。
+
 **v1.7.2 的发布物**：`QuickTranslate_1.7.2_x64-setup.exe`，19,679,070 字节，SHA-256 `1B430850A551DD4CE3597EDAD5F3A3C39CCC6C7E46C53B44C545CBDB13E75739`。Release 同时含 `.exe.sig`、`SHA256SUMS.txt`、`latest.json`。这些是该版固定值，不得用于核对未来新构建。这个包发布前已在本机安装并用真实服务验收。发布后已匿名重下四项并核对：哈希与 `SHA256SUMS.txt` 一致，并且就是本机验收过的那个包；`latest.json` 的版本、下载地址和签名与该包一致，`/releases/latest/download/latest.json` 指向 1.7.2；对下载回来的包跑 `verify_release_artifact` 通过；`main` 上的发布说明、Release 页面和 `latest.json` 里的说明三处文字一致。main CI [43985681343](https://github.com/MYPoems/QuickTranslate/actions/runs/43985681343)、标签构建 [43985696086](https://github.com/MYPoems/QuickTranslate/actions/runs/43985696086) 通过。
 
 **v1.7.1 的发布物**：`QuickTranslate_1.7.1_x64-setup.exe`，19,653,440 字节，SHA-256 `4349F065596580676F24612B6CC843D7A4E2FB37C6A7DE6DB377298BA8BBC86D`。Release 同时含 `.exe.sig`、`SHA256SUMS.txt`、`latest.json`。这些是该版固定值，不得用于核对未来新构建。发布后已匿名重下四项并核对：哈希与 `SHA256SUMS.txt` 一致，`latest.json` 的版本、下载地址和签名与该包一致，`/releases/latest/download/latest.json` 指向 1.7.1，对下载回来的包跑 `verify_release_artifact` 通过。main CI [43486378860](https://github.com/MYPoems/QuickTranslate/actions/runs/43486378860)、标签构建 [43486437607](https://github.com/MYPoems/QuickTranslate/actions/runs/43486437607) 通过。
@@ -137,7 +139,7 @@ try {
 - **构建**：同步 `package.json`、`package-lock.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`、`src-tauri/tauri.conf.json` 的应用版本；维护 `CHANGELOG.md`、`docs/releases/vX.Y.Z.md` 和 README 安装指引。受控环境使用 `./scripts/build-release.ps1`，脚本要求配置 `TAURI_SIGNING_PRIVATE_KEY`（私钥或文件路径，密码由 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 提供），执行检查、NSIS 打包和验签，产物落在 `artifacts/vX.Y.Z/`。注意 `build-release.ps1` 和 `install-local.ps1` 都需要 PowerShell 7（无 BOM 的中文字符串、`utf8NoBOM`），在 Windows PowerShell 5.1 下会解析失败；5.1 环境里按构建脚本的步骤逐项执行，安装脚本用加了 BOM 的副本运行，不要为此改脚本逻辑。签名私钥不在仓库里，位置问用户，不要写进仓库。不要复制、打印、提交或上传私钥；不要为发布擅自配置 CI secrets、重置公钥或关闭 `requireSignedVersion`。
 - **验签**：`verify_release_artifact` 是 ignored Rust 测试；给当前会话设置 `QUICKTRANSLATE_VERIFY_ARTIFACT` / `QUICKTRANSLATE_VERIFY_SIGNATURE` 指向对应 EXE / SIG，然后运行 `cargo test --locked --manifest-path src-tauri/Cargo.toml verify_release_artifact -- --ignored`，结束后清环境变量。它核验配置公钥、签名绑定版本及篡改包拒绝；Tauri 更新签名**不是** Windows 商业 Authenticode 签名，SmartScreen 仍可能提示未知发布者。
 - **本机替换**：只在用户明确要求时运行 `./scripts/install-local.ps1 -Installer <已验证的安装包路径> -ExpectedSha256 <已验证的64位哈希>`（尖括号为占位符，实际路径需引号）。只停止准确的已安装进程路径，备份后才安装。验收重启后的实际路径和版本，并核对设置、窗口尺寸、历史、插件保留。可用 `scripts/audit-history.py` 作只读比较，不输出内容（v1.7.2 及之前的验收还用过已随生词本删除的 `audit-vocabulary.py`）。NSIS 可能把二进制内部 Tauri bundle marker 从 `UNK` 改为 `NSS`，安装后 EXE 的哈希不等于原始构建 EXE；先核实差异，不修改二进制来凑哈希。
-- **源码回滚**：`./scripts/rollback-to-stable.ps1 -StableVersion v1.7.1` 会拒绝脏工作区并 detached checkout 指定标签；脚本默认参数仍为 `v1.0.0`，必须明确选择。不会还原安装或数据。应用回滚需另外保留当前数据、确认旧 Schema 兼容、验证历史安装包和还原计划；不能靠 git checkout 恢复用户数据库。
+- **源码回滚**：`./scripts/rollback-to-stable.ps1 -StableVersion v1.7.2` 会拒绝脏工作区并 detached checkout 指定标签；脚本默认参数仍为 `v1.0.0`，必须明确选择。不会还原安装或数据。应用回滚需另外保留当前数据、确认旧 Schema 兼容、验证历史安装包和还原计划；不能靠 git checkout 恢复用户数据库。
 - **发布前先验收**：签名构建完成后，先用 `install-local.ps1` 把这个安装包装到本机，用真实服务跑一遍这次改动涉及的路径，通过了再合并、打标签、发布；验收里发现问题就修掉、重新构建、重新验收。v1.7.0 和 v1.7.1 是发布后才验收的，v1.7.2 的第一个候选包在验收里暴露了两个问题，都没有流到用户手里。验收可以用界面自动化驱动应用自己的窗口：悬浮窗和设置页的控件能通过 UI Automation 按名称找到并操作；设置页只能从托盘菜单打开（右键托盘图标后用方向键选，合成的鼠标点击菜单项不生效）；连接测试用表单里的值，不必保存用户的设置。
 - **发布**：只在当前用户授权后，确认远端和凭据状态、核对范围与版本、避免强推/移动旧标签。推送目标提交及匹配的 tag，等待 main CI 和 tag Windows 构建都成功，再发布四件套。无 CI 签名配置时，`release.yml` 只做无签名打包验证，不分发无签名产物；可以使用另行验签的受控本机包。工作流不会自动公开 Release。
 - **发布后补做了验收或发现了问题时**：把同一处事实出现的地方一起改到位——`docs/releases/vX.Y.Z.md`、公开的 Release 页面（那里要用绝对链接，相对链接打不开）、该版 `latest.json` 附件的 `notes` 字段（只换说明文字，版本、地址、签名、发布时间不动）、验收记录和本文件；在“验证情况”里注明哪些是发布后补的，不要抹掉发布时的状态。
@@ -146,7 +148,7 @@ try {
 
 ## 8. 剩余验收、路线与资料
 
-- **发布记录未覆盖**：v1.7.0 的本机验收覆盖了升级的数据保留和真实 `Alt+Q` 取词，v1.7.1 的覆盖了遮罩修复，v1.7.2 的覆盖了真实服务上的翻译与云端 OCR 连接、从悬浮窗打开窗口和图标；没有覆盖的部分列在三份验收记录（[v1.7.0](docs/V1.7.0-LOCAL-INSTALL.md)、[v1.7.1](docs/V1.7.1-LOCAL-INSTALL.md)、[v1.7.2](docs/V1.7.2-LOCAL-INSTALL.md)）末尾。拖动位移和边角缩放、干净 Windows 用户安装、不同缩放比例/多屏、云端 OCR/朗读的生产延迟，从 1.6.2 起就没有测量过。
+- **发布记录未覆盖**：v1.7.0 的本机验收覆盖了升级的数据保留和真实 `Alt+Q` 取词，v1.7.1 的覆盖了遮罩修复，v1.7.2 的覆盖了真实服务上的翻译与云端 OCR 连接、从悬浮窗打开窗口和图标，v1.8.0 的覆盖了数据保留、真实 `Alt+Q` 和真实 `Alt+W` 框选识别、删除后的托盘菜单和设置分类；没有覆盖的部分列在四份验收记录（[v1.7.0](docs/V1.7.0-LOCAL-INSTALL.md)、[v1.7.1](docs/V1.7.1-LOCAL-INSTALL.md)、[v1.7.2](docs/V1.7.2-LOCAL-INSTALL.md)、[v1.8.0](docs/V1.8.0-LOCAL-INSTALL.md)）末尾。拖动位移和边角缩放、干净 Windows 用户安装、不同缩放比例/多屏、云端 OCR 的生产延迟，从 1.6.2 起就没有测量过。
 - **后续优先顺序建议**：路线、每项的状态和未验证的部分都在 [迭代计划](docs/ITERATION-PLAN.md)（第 12 节是进度）。计划里的源码条目已随 v1.7.0 发布，接下来先补第 1 节列出的未覆盖验收，再考虑新功能。未做的工程项：`settings.ts` 拆分、界面截图基线进 CI、原生回归扩展、性能度量。保持两种离线 OCR 为用户显式选项，不承诺商业签名或服务商 SLA。
-- **阅读索引**：[README（安装与用户入口）](README.md) · [版本演进](CHANGELOG.md) · [迭代计划与进度](docs/ITERATION-PLAN.md) · [v1.7.2 发布说明](docs/releases/v1.7.2.md) · [v1.7.1 发布说明](docs/releases/v1.7.1.md) · [v1.7.0 发布说明](docs/releases/v1.7.0.md) · [v1.7.2 本机安装验收](docs/V1.7.2-LOCAL-INSTALL.md) · [v1.7.1 本机安装验收](docs/V1.7.1-LOCAL-INSTALL.md) · [v1.7.0 本机安装验收](docs/V1.7.0-LOCAL-INSTALL.md) · [v1.6.2 发布说明](docs/releases/v1.6.2.md) · [v1.6.2 本机安装记录](docs/V1.6.2-LOCAL-INSTALL.md) · [未固定拖动 QA](docs/POPUP-UNPINNED-DRAG-QA.md) · [更新迁移](docs/UPDATES.md)。
+- **阅读索引**：[README（安装与用户入口）](README.md) · [版本演进](CHANGELOG.md) · [迭代计划与进度](docs/ITERATION-PLAN.md) · [v1.8.0 发布说明](docs/releases/v1.8.0.md) · [v1.8.0 本机安装验收](docs/V1.8.0-LOCAL-INSTALL.md) · [v1.7.2 发布说明](docs/releases/v1.7.2.md) · [v1.7.1 发布说明](docs/releases/v1.7.1.md) · [v1.7.0 发布说明](docs/releases/v1.7.0.md) · [v1.7.2 本机安装验收](docs/V1.7.2-LOCAL-INSTALL.md) · [v1.7.1 本机安装验收](docs/V1.7.1-LOCAL-INSTALL.md) · [v1.7.0 本机安装验收](docs/V1.7.0-LOCAL-INSTALL.md) · [v1.6.2 发布说明](docs/releases/v1.6.2.md) · [v1.6.2 本机安装记录](docs/V1.6.2-LOCAL-INSTALL.md) · [未固定拖动 QA](docs/POPUP-UNPINNED-DRAG-QA.md) · [更新迁移](docs/UPDATES.md)。
 - **交付口径**：清楚区分改了什么、运行了哪些测试、用的是哪个构建/窗口、哪些需要用户或目标环境复核。源代码检查、单元测试、浏览器 fixture、原生 UI、覆盖安装、公开下载与真实云端运行是不同证据。

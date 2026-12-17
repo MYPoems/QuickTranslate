@@ -1,8 +1,6 @@
 # QuickTranslate
 
-当前版本：**v1.7.2**。补丁版本：修复云端 OCR 换成通用视觉模型后报 `min_pixels` 错误、从悬浮窗打开的窗口是空白、服务的拒绝被显示成“API Key 无效”、无法使用 Claude；对阿里云百炼的新模型关闭默认的“深度思考”；换了新图标。见 [v1.7.2 发布说明](docs/releases/v1.7.2.md)。v1.7.0 修复了 Word、Excel 和记事本里划词取不到文字的问题，新增流式翻译、日韩法德西俄等语言、术语表、手动输入翻译和首次使用引导，升级时会发生的变化见 [v1.7.0 发布说明](docs/releases/v1.7.0.md)。安装包与更新签名见 [v1.7.2 Release](https://github.com/MYPoems/QuickTranslate/releases/tag/v1.7.2)。
-
-`main` 上还有尚未发布的改动：删除了朗读和生词本两个功能，修复了框选截图时把选区的像素尺寸（如“612 × 180”）一起识别并翻译的问题，见 [CHANGELOG](CHANGELOG.md) 的 Unreleased。下面的功能列表按 `main` 的源码写；v1.7.2 安装包里仍有朗读和生词本。
+当前版本：**v1.8.0**。删除了朗读和生词本两个功能（数据留在本机、不再读取；还需要它们请留在 v1.7.2），修复了框选截图时把选区的像素尺寸（如“612 × 180”）一起识别并翻译的问题。见 [v1.8.0 发布说明](docs/releases/v1.8.0.md)。v1.7.2 修复了云端 OCR 换成通用视觉模型后报 `min_pixels` 错误、从悬浮窗打开的窗口是空白、服务的拒绝被显示成“API Key 无效”、无法使用 Claude，见 [v1.7.2 发布说明](docs/releases/v1.7.2.md)。v1.7.0 修复了 Word、Excel 和记事本里划词取不到文字的问题，新增流式翻译、日韩法德西俄等语言、术语表、手动输入翻译和首次使用引导，见 [v1.7.0 发布说明](docs/releases/v1.7.0.md)。安装包与更新签名见 [v1.8.0 Release](https://github.com/MYPoems/QuickTranslate/releases/tag/v1.8.0)。
 
 QuickTranslate 是一个面向 Windows 11 的本地轻量级中英文划词与 OCR 翻译工具。它常驻系统托盘：选中文字后按 `Alt + Q` 可划词翻译，按 `Alt + W` 可框选屏幕区域并识别后翻译。v1.2.0 新安装默认推荐自备 API Key 的云端 OCR；Windows OCR 与 PP-OCRv6 Small 本地插件作为显式可选的离线替代。升级保留用户原有引擎选择，已发布 v1.0.0 的默认引擎仍为 Windows OCR。
 
@@ -10,12 +8,12 @@ QuickTranslate 是一个面向 Windows 11 的本地轻量级中英文划词与 O
 
 ## 安装正式版（普通用户）
 
-支持 Windows x64。普通用户不需要安装 Git、Node.js、Rust 或 Visual Studio Build Tools。使用 PowerShell 执行以下命令即可下载、校验并运行 `v1.7.2` 安装程序；已有版本可覆盖升级，升级前请备份设置、历史和生词本：
+支持 Windows x64。普通用户不需要安装 Git、Node.js、Rust 或 Visual Studio Build Tools。使用 PowerShell 执行以下命令即可下载、校验并运行 `v1.8.0` 安装程序；已有版本可覆盖升级，升级前请备份设置和历史。从 v1.7.2 及更早的版本升级后，朗读和生词本会消失，生词本数据库留在数据目录里不动：
 
 ```powershell
-$installer = Join-Path $env:TEMP "QuickTranslate_1.7.2_x64-setup.exe"
-Invoke-WebRequest "https://github.com/MYPoems/QuickTranslate/releases/download/v1.7.2/QuickTranslate_1.7.2_x64-setup.exe" -OutFile $installer
-if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne "1B430850A551DD4CE3597EDAD5F3A3C39CCC6C7E46C53B44C545CBDB13E75739") { Remove-Item -LiteralPath $installer -Force; throw "安装包校验失败，请勿运行" }
+$installer = Join-Path $env:TEMP "QuickTranslate_1.8.0_x64-setup.exe"
+Invoke-WebRequest "https://github.com/MYPoems/QuickTranslate/releases/download/v1.8.0/QuickTranslate_1.8.0_x64-setup.exe" -OutFile $installer
+if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne "0AB79D7049F35FEBD62C6E3324223A2837127430E389D5E8C3184D3509E28BF3") { Remove-Item -LiteralPath $installer -Force; throw "安装包校验失败，请勿运行" }
 Start-Process -FilePath $installer -Wait
 Remove-Item $installer -Force
 ```
@@ -114,10 +112,10 @@ npm run tauri dev
 
 ## 回滚到上一正式版
 
-仓库使用 Git 管理版本。需要回退本次更新时，可显式检出上一正式版 `v1.7.1`。请先保存或提交自己的改动，并备份用户数据，然后在仓库目录运行（仅回退源码，不卸载应用或恢复数据库）：
+仓库使用 Git 管理版本。需要回退本次更新时，可显式检出上一正式版 `v1.7.2`。请先保存或提交自己的改动，并备份用户数据，然后在仓库目录运行（仅回退源码，不卸载应用或恢复数据库）：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\rollback-to-stable.ps1 -StableVersion v1.7.1
+powershell -ExecutionPolicy Bypass -File .\scripts\rollback-to-stable.ps1 -StableVersion v1.7.2
 ```
 
 脚本检测到未提交改动时会拒绝执行，避免误删文件；回滚后处于稳定标签的只读检出状态。需要回到开发主分支时运行：
@@ -262,5 +260,4 @@ v1.7.2 及更早的版本把生词本存在同一目录的 `vocabulary.sqlite3`�
 
 路线与当前进度见 [迭代计划](docs/ITERATION-PLAN.md)。尚未完成的主要事项：
 
-1. 把源码里未发布的改动构建、真机验收并发布。
-2. 在受控 Windows 环境验证后续正式版完整在线升级，再评估商业代码签名。
+1. 在受控 Windows 环境验证后续正式版完整在线升级，再评估商业代码签名。

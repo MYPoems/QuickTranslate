@@ -12,11 +12,11 @@
 
 安装前在应用数据目录 `upgrade-backups/upgrade-<timestamp>/` 写入：
 
-- `settings.json`：当前已保存设置，包含朗读偏好，不包含 API Key。
+- `settings.json`：当前已保存设置，不包含 API Key。
 - `settings.pre-v*.json`：存在时保留旧设置 Schema 的原始副本。
 - `popup-window.json`：当前悬浮窗尺寸。
 - `translations.sqlite3`：使用 SQLite Online Backup，包含未 checkpoint 的 WAL 数据；完成后执行 `integrity_check`。
-- `vocabulary.sqlite3`：生词本，同样使用 SQLite Online Backup。
+- 1.7.2 及更早的版本还会备份生词本 `vocabulary.sqlite3`；删除生词本之后不再备份它，原文件留在数据目录里不动。本机覆盖脚本 `install-local.ps1` 仍会把它复制进快照，以免覆盖安装时丢失旧数据。
 - `manifest.json`：来源、目标版本和备份时间。
 - `COMPLETE`：仅所有文件落盘成功后生成。没有此标记的备份不能视为完整。
 
@@ -47,13 +47,7 @@ npm test
 cargo test --locked --manifest-path ./src-tauri/Cargo.toml
 ```
 
-自动验证覆盖：v1.0 设置和离线引擎选择、快捷键、语速音色、备份恢复、未来 Schema 拒绝覆盖、旧历史释义与收藏、WAL 在线备份、幂等迁移、备份失败、安装确认与版本匹配、可信下载地址。
-
-真实 Windows 音频生成（需已安装至少一种中英文音色）：
-
-```powershell
-cargo test --locked --manifest-path ./src-tauri/Cargo.toml native_voice_and_audio_smoke -- --ignored --nocapture
-```
+自动验证覆盖：v1.0 设置和离线引擎选择、快捷键、旧版本的朗读设置读取时被忽略、备份恢复、未来 Schema 拒绝覆盖、旧历史释义与收藏、WAL 在线备份、幂等迁移、备份失败、安装确认与版本匹配、可信下载地址。
 
 隔离的原生 UI 验收仅编译进 Debug，Release 不含此模式，不读取真实凭据或修改真实数据、快捷键：
 
@@ -62,4 +56,4 @@ $env:QUICKTRANSLATE_QA_DIR = Join-Path $env:TEMP ("QuickTranslate-QA-" + [guid]:
 npm run tauri dev
 ```
 
-使用合成的中英文 OCR 样例测试朗读、编辑后朗读、段落高亮、关闭停播、语音包缺失提示和设置表单；退出后移除该环境变量。公开 Release 下载、取消和安装全过程需要在下一次受控正式版本升级或隔离 Windows 测试机上验收，不能用虚假的未来版本清单冒充正式发布。
+使用合成的中英文 OCR 样例检查悬浮窗、编辑原文后重译和设置表单；退出后移除该环境变量。公开 Release 下载、取消和安装全过程需要在下一次受控正式版本升级或隔离 Windows 测试机上验收，不能用虚假的未来版本清单冒充正式发布。
